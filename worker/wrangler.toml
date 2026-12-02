@@ -7,7 +7,7 @@ compatibility_date = "2025-11-01"
 crons = ["*/5 * * * *"]
 
 [vars]
-FIREBASE_PROJECT_ID = "SEU-PROJETO"
+FIREBASE_PROJECT_ID = "app-due"
 # Endereço do app (para o clique na notificação abrir o app). Termina em /app, sem barra no fim.
 # Quando tiver o domínio próprio, troque para "https://espacodue.com.br/app" e rode o deploy do worker de novo.
 APP_URL = "https://espaco-due.willrogergomes.workers.dev/app"
