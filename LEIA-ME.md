@@ -147,7 +147,7 @@ No iPhone (iOS 16.4 ou mais novo), as notificações **só funcionam com o app i
 | `tokens/{token}` | aparelhos com notificação ativada |
 | `lembretes/{turmaId}_{data}` | lembretes já enviados (só o Worker usa) |
 
-As regras de segurança garantem que um aluno só se inscreve se houver vaga e a turma estiver aberta, não muda o próprio papel, não vê dados de outros alunos e não publica no mural. CPF, data de nascimento e endereço ficam em `users/{uid}/privado/dados`: só a própria pessoa e a administração leem (professores não), e só a própria pessoa edita. Sempre que `firestore.rules` mudar, cole de novo no Console do Firebase: o deploy automático da Cloudflare não publica as regras.
+As regras de segurança garantem que um aluno só se inscreve se houver vaga e a turma estiver aberta, não muda o próprio papel, não vê dados de outros alunos e não publica no mural. CPF, data de nascimento e endereço ficam em `users/{uid}/privado/dados`: só a própria pessoa e a administração leem (professores não), e só a própria pessoa edita. A foto de perfil é reduzida no celular para 160×160 px (cerca de 10 KB) e fica no campo `foto` de `users/{uid}`, sem usar o Firebase Storage (que exige o plano pago). Por isso só quem já lê esse documento vê a foto: a própria pessoa, professores e administração. A administração pode remover uma foto em Pessoas › Dados. Sempre que `firestore.rules` mudar, cole de novo no Console do Firebase: o deploy automático da Cloudflare não publica as regras.
 
 ## Testar no computador (opcional)
 

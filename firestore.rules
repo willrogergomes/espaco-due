@@ -21,10 +21,13 @@ service cloud.firestore {
         && request.resource.data.role == 'aluno'
         && request.resource.data.keys().hasOnly(['nome', 'email', 'role', 'criadoEm', 'telefone'])
         && request.resource.data.nome is string && request.resource.data.nome.size() <= 80;
-      // A própria pessoa só muda nome e telefone; papel e e-mail só a administração muda.
-      allow update: if isAdmin()
+      // A própria pessoa só muda nome, telefone e foto; papel e e-mail só a administração muda.
+      // A foto é uma imagem pequena (160 px, ~10 KB) guardada como texto no próprio documento,
+      // então só quem já lê este documento a vê: a pessoa, professores(as) e administração.
+      allow update: if (isAdmin() && fotoValida(request.resource.data))
         || (signedIn() && request.auth.uid == uid
-            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'telefone'])
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'telefone', 'foto'])
+            && fotoValida(request.resource.data)
             && request.resource.data.nome is string && request.resource.data.nome.size() <= 80
             && request.resource.data.get('telefone', '') is string && request.resource.data.get('telefone', '').size() <= 20);
       allow delete: if isAdmin();
@@ -40,6 +43,12 @@ service cloud.firestore {
       }
     }
 
+    // Foto de perfil: ausente ou data URL WebP/JPEG em base64 de até 40 mil caracteres (~30 KB).
+    function fotoValida(d) {
+      return !('foto' in d)
+        || (d.foto is string && d.foto.size() <= 40000
+            && d.foto.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/]+=*$'));
+    }
     function textoAte(v, max) { return v is string && v.size() <= max; }
     function dadosPessoaisValidos(d) {
       return d.keys().hasOnly(['cpf', 'nascimento', 'endereco', 'atualizadoEm'])
