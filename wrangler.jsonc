@@ -1,0 +1,14 @@
+{
+  // Site institucional (raiz) + app do aluno (/app), publicados juntos.
+  // Publicar: npx.cmd wrangler deploy   (o comando "build" abaixo gera a pasta publicar/ antes)
+  "name": "espaco-due",
+  "compatibility_date": "2025-11-01",
+  "build": { "command": "node site/gerar.mjs" },
+  "assets": {
+    "directory": "./publicar",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page"
+  }
+  // Quando o domínio espacodue.com.br estiver no Cloudflare, tire as barras da linha abaixo e publique de novo:
+  // ,"routes": [{ "pattern": "espacodue.com.br", "custom_domain": true }, { "pattern": "www.espacodue.com.br", "custom_domain": true }]
+}

@@ -1,0 +1,94 @@
+rules_version = '2';
+
+// Regras de segurança do Espaço Due.
+// Cole este conteúdo em: Console do Firebase > Firestore Database > Regras > Publicar.
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function perfil() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
+    function isAdmin() { return signedIn() && perfil().role == 'admin'; }
+    function isStaff() { return signedIn() && perfil().role in ['admin', 'professor']; }
+    function turmaPath(id) { return /databases/$(database)/documents/turmas/$(id); }
+    function inscPath(turmaId, uid) { return /databases/$(database)/documents/inscricoes/$(turmaId + '_' + uid); }
+
+    // ---------------------------------------------------------- pessoas
+    match /users/{uid} {
+      allow get: if signedIn() && (request.auth.uid == uid || isStaff());
+      allow list: if isStaff();
+      // Toda conta nova nasce como aluno(a).
+      allow create: if signedIn() && request.auth.uid == uid
+        && request.resource.data.role == 'aluno'
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'role', 'criadoEm', 'telefone'])
+        && request.resource.data.nome is string && request.resource.data.nome.size() <= 80;
+      // A própria pessoa só muda nome e telefone; o papel só a administração muda.
+      allow update: if isAdmin()
+        || (signedIn() && request.auth.uid == uid
+            && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'telefone'])
+            && request.resource.data.nome is string && request.resource.data.nome.size() <= 80);
+      allow delete: if isAdmin();
+    }
+
+    // ---------------------------------------------------------- turmas
+    match /turmas/{turmaId} {
+      allow read: if signedIn();
+      allow create, delete: if isAdmin();
+      allow update: if isAdmin() || (signedIn()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['inscritos'])
+        && (
+          // entrando: turma aberta, com vaga, e a inscrição é criada na mesma transação
+          (request.resource.data.inscritos == resource.data.inscritos + 1
+            && resource.data.status == 'aberta'
+            && request.resource.data.inscritos <= resource.data.capacidade
+            && !exists(inscPath(turmaId, request.auth.uid))
+            && existsAfter(inscPath(turmaId, request.auth.uid)))
+          ||
+          // saindo: a inscrição é apagada na mesma transação
+          (request.resource.data.inscritos == resource.data.inscritos - 1
+            && exists(inscPath(turmaId, request.auth.uid))
+            && !existsAfter(inscPath(turmaId, request.auth.uid)))
+        ));
+    }
+
+    // ------------------------------------------------------- inscrições
+    // id do documento = "<turmaId>_<uid>"
+    match /inscricoes/{inscId} {
+      allow get: if signedIn() && (isStaff() || inscId.split('_')[1] == request.auth.uid);
+      allow list: if signedIn() && (isStaff() || resource.data.uid == request.auth.uid);
+      allow create: if signedIn()
+        && request.resource.data.uid == request.auth.uid
+        && inscId == request.resource.data.turmaId + '_' + request.auth.uid
+        && getAfter(turmaPath(request.resource.data.turmaId)).data.inscritos
+           == get(turmaPath(request.resource.data.turmaId)).data.inscritos + 1;
+      allow delete: if isAdmin() || (signedIn()
+        && resource.data.uid == request.auth.uid
+        && getAfter(turmaPath(resource.data.turmaId)).data.inscritos
+           == get(turmaPath(resource.data.turmaId)).data.inscritos - 1);
+    }
+
+    // ----------------------------------------------------------- mural
+    match /noticias/{id} {
+      allow read: if signedIn();
+      allow create: if isStaff()
+        && request.resource.data.autorId == request.auth.uid
+        && request.resource.data.pushStatus in ['pendente', 'nao']
+        && request.resource.data.titulo is string && request.resource.data.titulo.size() <= 120
+        && request.resource.data.texto is string && request.resource.data.texto.size() <= 4000;
+      allow delete: if isAdmin() || (isStaff() && resource.data.autorId == request.auth.uid);
+    }
+
+    // ------------------------------------------- tokens de notificação
+    // id do documento = token FCM do aparelho
+    match /tokens/{token} {
+      allow get, delete: if signedIn() && resource.data.uid == request.auth.uid;
+      // Quem tem o token do aparelho pode registrá-lo na própria conta (troca de login no mesmo celular).
+      allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
+        && request.resource.data.keys().hasOnly(['uid', 'plataforma', 'atualizadoEm']);
+    }
+
+    // Lembretes já enviados: só o Worker (conta de serviço) mexe.
+    match /lembretes/{id} {
+      allow read, write: if false;
+    }
+  }
+}

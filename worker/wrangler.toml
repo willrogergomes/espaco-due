@@ -1,0 +1,24 @@
+name = "espaco-due-notificacoes"
+main = "src/index.js"
+compatibility_date = "2025-11-01"
+
+# A cada 5 minutos (horário UTC; o fuso de Brasília é tratado no código)
+[triggers]
+crons = ["*/5 * * * *"]
+
+[vars]
+FIREBASE_PROJECT_ID = "SEU-PROJETO"
+# Endereço do app (para o clique na notificação abrir o app). Termina em /app, sem barra no fim.
+# Quando tiver o domínio próprio, troque para "https://espacodue.com.br/app" e rode o deploy do worker de novo.
+APP_URL = "https://espaco-due.willrogergomes.workers.dev/app"
+# Lembrete quantos minutos antes da aula
+REMINDER_MINUTES = "60"
+# Fuso: Brasília = -180 (UTC-3)
+TZ_OFFSET_MINUTES = "-180"
+# Máximo de chamadas externas por execução (plano gratuito permite 50)
+SUBREQUEST_BUDGET = "45"
+
+# Segredos (NÃO coloque aqui; rode no terminal):
+#   npx wrangler secret put FIREBASE_CLIENT_EMAIL
+#   npx wrangler secret put FIREBASE_PRIVATE_KEY
+#   npx wrangler secret put RUN_KEY        (opcional, para testar em /run?key=...)

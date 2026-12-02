@@ -1,0 +1,9 @@
+{
+  "name": "espaco-due",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "gerar": "node site/gerar.mjs",
+    "deploy": "wrangler deploy"
+  }
+}

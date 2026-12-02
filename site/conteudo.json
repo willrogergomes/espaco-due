@@ -1,0 +1,115 @@
+{
+  "_leia": "Edite este arquivo e rode o deploy de novo. Campos vazios (\"\") aparecem no site como [PREENCHER] em laranja, e não entram nos dados para o Google.",
+
+  "siteUrl": "https://espaco-due.willrogergomes.workers.dev",
+
+  "nome": "Espaço Due",
+  "nomeCompleto": "Espaço Due Pilates",
+  "slogan": "Pilates para mover o corpo com consciência, força e leveza.",
+  "descricaoCurta": "Estúdio de Pilates com aulas em aparelhos e no solo, acompanhamento próximo de profissionais e um ambiente acolhedor.",
+
+  "endereco": {
+    "rua": "",
+    "numero": "",
+    "complemento": "",
+    "bairro": "",
+    "cidade": "",
+    "uf": "",
+    "cep": ""
+  },
+  "telefone": "",
+  "whatsapp": "",
+  "whatsappMensagem": "Olá! Vim pelo site e gostaria de saber sobre as aulas de Pilates.",
+  "email": "",
+  "instagram": "",
+  "horarios": [
+    { "dias": "Segunda a sexta", "horas": "" },
+    { "dias": "Sábado", "horas": "" }
+  ],
+
+  "adsenseClient": "",
+  "googleSiteVerification": "",
+
+  "sobre": {
+    "titulo": "Sobre o Espaço Due",
+    "paragrafos": [
+      "O Espaço Due é um estúdio de Pilates dedicado a cuidar do corpo com atenção e respeito ao ritmo de cada pessoa.",
+      "[PREENCHER: conte a história do estúdio, quando e por que foi criado, e o significado do nome \"Due\".]",
+      "Nossas aulas combinam o método Pilates com acompanhamento próximo das profissionais, para que cada aluno evolua com segurança, seja para ganhar força, melhorar a postura, aliviar dores ou simplesmente se sentir melhor no dia a dia."
+    ],
+    "valores": [
+      { "titulo": "Atenção individual", "texto": "Cada aluno tem objetivos e limites diferentes. A aula se adapta a você." },
+      { "titulo": "Movimento consciente", "texto": "Respiração, concentração e controle: os princípios do método em cada exercício." },
+      { "titulo": "Ambiente acolhedor", "texto": "Um espaço tranquilo para desacelerar e cuidar de si." }
+    ]
+  },
+
+  "modalidades": [
+    {
+      "id": "pilates-aparelhos",
+      "nome": "Pilates em aparelhos",
+      "resumo": "Exercícios no Reformer, Cadillac, Chair e Barrel, com molas que ajudam ou desafiam o movimento.",
+      "texto": "Os aparelhos permitem ajustar a carga de cada exercício com precisão. Por isso o Pilates em aparelhos é indicado tanto para quem está começando quanto para quem busca mais desafio. As molas dão suporte ao corpo e ajudam a trabalhar força, alongamento e estabilidade ao mesmo tempo.",
+      "beneficios": ["Fortalecimento do core (abdômen e lombar)", "Melhora da postura", "Mais flexibilidade e mobilidade", "Carga ajustada ao seu nível"]
+    },
+    {
+      "id": "pilates-solo",
+      "nome": "Pilates solo (Mat Pilates)",
+      "resumo": "Aulas no colchonete, usando o peso do próprio corpo e acessórios como bola, faixa elástica e anel.",
+      "texto": "O Mat Pilates é a base do método criado por Joseph Pilates. Os exercícios no solo exigem controle e consciência corporal, e podem ser feitos com acessórios que tornam a aula variada e divertida.",
+      "beneficios": ["Consciência corporal", "Resistência muscular", "Equilíbrio e coordenação", "Respiração mais eficiente"]
+    },
+    {
+      "id": "pilates-gestantes",
+      "nome": "Pilates para gestantes",
+      "resumo": "[CONFIRMAR se o estúdio oferece] Exercícios adaptados para cada fase da gestação.",
+      "texto": "[CONFIRMAR se o estúdio oferece] O Pilates ajuda a gestante a manter a força, aliviar desconfortos nas costas e preparar o corpo para o parto e o pós-parto, sempre com liberação médica e acompanhamento da profissional.",
+      "beneficios": ["Alívio de dores lombares", "Fortalecimento do assoalho pélvico", "Mais disposição"]
+    },
+    {
+      "id": "pilates-terceira-idade",
+      "nome": "Pilates para a maturidade",
+      "resumo": "[CONFIRMAR se o estúdio oferece] Aulas pensadas para manter a autonomia, o equilíbrio e a força com o passar dos anos.",
+      "texto": "[CONFIRMAR se o estúdio oferece] Com exercícios de baixo impacto, o Pilates ajuda a prevenir quedas, manter a mobilidade das articulações e preservar a massa muscular.",
+      "beneficios": ["Equilíbrio e prevenção de quedas", "Mobilidade das articulações", "Força para as atividades do dia a dia"]
+    }
+  ],
+
+  "profissionais": [
+    {
+      "slug": "profissional-1",
+      "nome": "",
+      "cargo": "Instrutora de Pilates",
+      "registro": "",
+      "foto": "",
+      "resumo": "",
+      "bio": [
+        "[PREENCHER: apresentação da profissional, como chegou ao Pilates e como é a aula com ela.]"
+      ],
+      "formacao": ["[PREENCHER: graduação, ex.: Fisioterapia ou Educação Física]", "[PREENCHER: formação em Pilates]"],
+      "especialidades": ["[PREENCHER]"],
+      "instagram": ""
+    },
+    {
+      "slug": "profissional-2",
+      "nome": "",
+      "cargo": "Instrutora de Pilates",
+      "registro": "",
+      "foto": "",
+      "resumo": "",
+      "bio": [
+        "[PREENCHER: apresentação da profissional, como chegou ao Pilates e como é a aula com ela.]"
+      ],
+      "formacao": ["[PREENCHER]"],
+      "especialidades": ["[PREENCHER]"],
+      "instagram": ""
+    }
+  ],
+
+  "faq": [
+    { "p": "Preciso ter experiência para começar?", "r": "Não. As aulas são adaptadas ao seu nível, e na primeira aula a profissional conhece seus objetivos e eventuais limitações." },
+    { "p": "Que roupa devo usar?", "r": "Roupas confortáveis, que permitam movimentar o corpo, e meias antiderrapantes. [CONFIRMAR]" },
+    { "p": "Quantos alunos tem em cada turma?", "r": "[PREENCHER: número máximo de alunos por turma.]" },
+    { "p": "Como faço para agendar uma aula experimental?", "r": "Fale com a gente pelo WhatsApp ou pela página de contato." }
+  ]
+}

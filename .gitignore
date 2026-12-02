@@ -1,0 +1,8 @@
+node_modules/
+.wrangler/
+publicar/
+*-firebase-adminsdk-*.json
+*-debug.log
+.dev.vars
+.env
+*.zip
