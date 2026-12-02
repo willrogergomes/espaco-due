@@ -23,3 +23,4 @@ SUBREQUEST_BUDGET = "45"
 #   npx wrangler secret put FIREBASE_CLIENT_EMAIL
 #   npx wrangler secret put FIREBASE_PRIVATE_KEY
 #   npx wrangler secret put RUN_KEY        (opcional, para testar em /run?key=...)
+#   npx wrangler secret put INSTAGRAM_TOKEN (opcional, feed do Instagram no site; veja LEIA-ME)

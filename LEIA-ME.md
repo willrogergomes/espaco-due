@@ -44,7 +44,7 @@ O código fica em https://github.com/willrogergomes/espaco-due e os dois Workers
 | `espaco-due` (site + app) | `/` | `npx wrangler deploy` |
 | `espaco-due-notificacoes` | `worker` | `npx wrangler deploy --config wrangler.toml` |
 
-Os segredos (`FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `RUN_KEY`) ficam só no Cloudflare e nunca vão para o GitHub. O andamento de cada publicação aparece em Workers & Pages > (worker) > Deployments.
+Os segredos (`FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `RUN_KEY`, `INSTAGRAM_TOKEN`) ficam só no Cloudflare e nunca vão para o GitHub. O andamento de cada publicação aparece em Workers & Pages > (worker) > Deployments.
 
 Se um deploy automático falhar, o site continua no ar com a versão anterior; o motivo aparece no log do build.
 
@@ -136,6 +136,31 @@ No iPhone (iOS 16.4 ou mais novo), as notificações **só funcionam com o app i
 
 ---
 
+## Instagram no site
+
+A página inicial mostra as 8 publicações mais recentes do Instagram do estúdio (6 no celular), com link para cada uma. As fotos e vídeos **continuam no Instagram**: o site só guarda a lista de links, nada é copiado para o site ou para o Firebase.
+
+Como funciona: uma vez por hora o Worker de notificações confere se passou 3 horas desde a última busca e, se sim, pega as 12 últimas publicações pela API oficial do Instagram e guarda a lista em `sistema/instagram` no Firestore. O site lê essa lista em `https://espaco-due-notificacoes.willrogergomes.workers.dev/instagram` depois que a página termina de carregar, então não deixa o site mais lento. O token do Instagram vale 60 dias e o Worker o renova sozinho a cada 7 dias. Tudo no plano gratuito.
+
+Enquanto não houver token, a seção fica escondida (ou mostra só o botão "Siga no Instagram", se o `instagram` estiver preenchido no `conteudo.json`).
+
+### Passo a passo (uma vez só)
+
+1. **Conta profissional.** No app do Instagram, entre na conta do estúdio > Menu > **Configurações e privacidade** > **Tipo de conta e ferramentas** > **Mudar para conta profissional** e escolha *Criador de conteúdo* ou *Empresa*. É grátis e não precisa de página no Facebook.
+2. **App na Meta.** Em https://developers.facebook.com, entre com sua conta do Facebook e clique em **Meus apps > Criar app**. Dê um nome (ex.: "Site Espaço Due"), escolha o caso de uso **Gerenciar mensagens e conteúdo no Instagram** (pode aparecer como "Instagram API") e conclua. O app pode ficar em *modo de desenvolvimento*: não precisa de análise da Meta, porque só vai ler a conta do próprio estúdio.
+3. **Token.** No painel do app, vá em **Instagram > Configuração da API com login do Instagram** (API setup with Instagram login). Na etapa **Gerar tokens de acesso**, clique em **Adicionar conta**, entre com a conta do estúdio e autorize. Depois clique em **Gerar token** ao lado da conta e copie o token (começa com `IG`).
+   - Se pedir, aceite o convite de testador no Instagram em **Configurações > Apps e sites > Convites de testador**, e gere o token de novo.
+4. **Guardar o token no Cloudflare.** Em **Workers & Pages > espaco-due-notificacoes > Configurações > Variáveis e segredos > Adicionar**, escolha o tipo **Segredo**, nome `INSTAGRAM_TOKEN`, cole o token e clique em **Implantar**.
+5. **Testar.** Abra `https://espaco-due-notificacoes.willrogergomes.workers.dev/run?key=SUA_RUN_KEY&instagram`. A resposta deve ter `"instagramPosts": 12` (ou o número de publicações) e `"erros": []`. Depois abra `.../instagram` para ver a lista. A seção aparece no site em até 15 minutos (o navegador guarda a lista por esse tempo) e só aparece com pelo menos 3 publicações.
+6. (Opcional) Preencha `"instagram": "@seuperfil"` no `site/conteudo.json` para o link também aparecer no rodapé, na página de contato e nos dados para o Google.
+
+### Se parar de aparecer
+- O motivo fica no campo `erro` do documento `sistema/instagram` (Firebase > Firestore) e no resultado do `/run`.
+- Token inválido ou vencido (por exemplo, se a senha do Instagram mudar ou o app for removido): gere um token novo (passo 3) e grave de novo o segredo `INSTAGRAM_TOKEN` (passo 4). O novo passa na frente do antigo sozinho.
+- Para tirar a seção do site, deixe `"instagramFeed": ""` no `site/conteudo.json`.
+
+---
+
 ## Dados no Firestore
 
 | Coleção | O que guarda |
@@ -146,6 +171,7 @@ No iPhone (iOS 16.4 ou mais novo), as notificações **só funcionam com o app i
 | `noticias/{id}` | título, texto, autor, `pushStatus` |
 | `tokens/{token}` | aparelhos com notificação ativada |
 | `lembretes/{turmaId}_{data}` | lembretes já enviados (só o Worker usa) |
+| `sistema/instagram` | token e últimas publicações do Instagram (só o Worker usa; nenhuma regra libera acesso pelo app) |
 
 As regras de segurança garantem que um aluno só se inscreve se houver vaga e a turma estiver aberta, não muda o próprio papel, não vê dados de outros alunos e não publica no mural. CPF, data de nascimento e endereço ficam em `users/{uid}/privado/dados`: só a própria pessoa e a administração leem (professores não), e só a própria pessoa edita. Sempre que `firestore.rules` mudar, cole de novo no Console do Firebase: o deploy automático da Cloudflare não publica as regras.
 
