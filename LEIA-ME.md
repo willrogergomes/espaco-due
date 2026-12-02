@@ -25,7 +25,7 @@ app/              app do aluno (fica em /app)
   config.js       <- configuração do Firebase
 worker/           Worker de notificações (lembretes + mural)
 wrangler.jsonc    publica site + app juntos no Worker "espaco-due"
-firestore.rules   regras de segurança (colar no Console do Firebase)
+firestore.rules   regras de segurança (publicadas pelo GitHub Actions)
 publicar/         gerada automaticamente; não edite
 ```
 
@@ -47,6 +47,17 @@ O código fica em https://github.com/willrogergomes/espaco-due e os dois Workers
 Os segredos (`FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `RUN_KEY`, `INSTAGRAM_TOKEN`) ficam só no Cloudflare e nunca vão para o GitHub. O andamento de cada publicação aparece em Workers & Pages > (worker) > Deployments.
 
 Se um deploy automático falhar, o site continua no ar com a versão anterior; o motivo aparece no log do build.
+
+### Regras do Firestore
+
+As regras (`firestore.rules`) são publicadas no Firebase pelo GitHub Actions (`.github/workflows/firestore-rules.yml`) sempre que mudam na `main`. Funciona no plano gratuito (Spark). Para rodar na mão: GitHub > Actions > Regras do Firestore > Run workflow.
+
+Configuração (uma vez só):
+1. Google Cloud Console, projeto **app-due** > IAM e administrador > Contas de serviço > Criar conta de serviço, com o nome `github-regras-firestore`.
+2. Papéis: **Administrador de regras do Firebase** (Firebase Rules Admin), **Leitor do Firebase** (Firebase Viewer) e **Consumidor do Service Usage** (Service Usage Consumer).
+3. Na conta criada: Chaves > Adicionar chave > Criar nova chave > JSON. O arquivo é baixado.
+4. GitHub, repositório espaco-due > Settings > Secrets and variables > Actions > New repository secret. Nome: `FIREBASE_SERVICE_ACCOUNT`. Valor: todo o conteúdo do arquivo JSON.
+5. Apague o arquivo JSON do computador.
 
 O modo manual abaixo continua funcionando, se precisar.
 
@@ -173,7 +184,7 @@ Enquanto não houver token, a seção fica escondida (ou mostra só o botão "Si
 | `lembretes/{turmaId}_{data}` | lembretes já enviados (só o Worker usa) |
 | `sistema/instagram` | token e últimas publicações do Instagram (só o Worker usa; nenhuma regra libera acesso pelo app) |
 
-As regras de segurança garantem que um aluno só se inscreve se houver vaga e a turma estiver aberta, não muda o próprio papel, não vê dados de outros alunos e não publica no mural. CPF, data de nascimento e endereço ficam em `users/{uid}/privado/dados`: só a própria pessoa e a administração leem (professores não), e só a própria pessoa edita. A foto de perfil é reduzida no celular para 160×160 px (cerca de 10 KB) e fica no campo `foto` de `users/{uid}`, sem usar o Firebase Storage (que exige o plano pago). Por isso só quem já lê esse documento vê a foto: a própria pessoa, professores e administração. A administração pode remover uma foto em Pessoas › Dados. Sempre que `firestore.rules` mudar, cole de novo no Console do Firebase: o deploy automático da Cloudflare não publica as regras.
+As regras de segurança garantem que um aluno só se inscreve se houver vaga e a turma estiver aberta, não muda o próprio papel, não vê dados de outros alunos e não publica no mural. CPF, data de nascimento e endereço ficam em `users/{uid}/privado/dados`: só a própria pessoa e a administração leem (professores não), e só a própria pessoa edita. A foto de perfil é reduzida no celular para 160×160 px (cerca de 10 KB) e fica no campo `foto` de `users/{uid}`, sem usar o Firebase Storage (que exige o plano pago). Por isso só quem já lê esse documento vê a foto: a própria pessoa, professores e administração. A administração pode remover uma foto em Pessoas › Dados. Sempre que `firestore.rules` muda na `main`, o GitHub Actions publica as regras no Firebase sozinho (veja "Regras do Firestore" abaixo de "Publicar automaticamente").
 
 ## Testar no computador (opcional)
 
