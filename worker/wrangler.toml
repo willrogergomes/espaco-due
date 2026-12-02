@@ -2,6 +2,8 @@
 name = "espaco-due-notificacoes"
 main = "src/index.js"
 compatibility_date = "2025-11-01"
+# Prévias dos Pull Requests: não rodam o cron e não recebem os segredos, então não enviam notificações.
+previews = { }
 
 # A cada 5 minutos (horário UTC; o fuso de Brasília é tratado no código)
 [triggers]

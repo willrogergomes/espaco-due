@@ -8,7 +8,9 @@
     "directory": "./publicar",
     "html_handling": "auto-trailing-slash",
     "not_found_handling": "404-page"
-  }
+  },
+  // Prévias dos Pull Requests (Cloudflare cria uma URL de teste para cada PR).
+  "previews": {}
   // Quando o domínio espacodue.com.br estiver no Cloudflare, tire as barras da linha abaixo e publique de novo:
   // ,"routes": [{ "pattern": "espacodue.com.br", "custom_domain": true }, { "pattern": "www.espacodue.com.br", "custom_domain": true }]
 }
