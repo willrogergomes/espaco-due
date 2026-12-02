@@ -1,7 +1,7 @@
 rules_version = '2';
 
 // Regras de segurança do Espaço Due.
-// Cole este conteúdo em: Console do Firebase > Firestore Database > Regras > Publicar.
+// Publicado automaticamente no Firebase (GitHub Actions) quando muda na branch main.
 service cloud.firestore {
   match /databases/{database}/documents {
 
