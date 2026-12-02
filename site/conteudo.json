@@ -170,6 +170,20 @@
       "formacao": ["[PREENCHER]"],
       "especialidades": ["[PREENCHER]"],
       "instagram": ""
+    },
+    {
+      "slug": "profissional-3",
+      "nome": "",
+      "cargo": "Instrutora de Pilates",
+      "registro": "",
+      "foto": "",
+      "resumo": "",
+      "bio": [
+        "[PREENCHER: apresentação da profissional, como chegou ao Pilates e como é a aula com ela.]"
+      ],
+      "formacao": ["[PREENCHER]"],
+      "especialidades": ["[PREENCHER]"],
+      "instagram": ""
     }
   ],
 
