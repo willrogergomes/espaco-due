@@ -1,5 +1,5 @@
 // Service worker do Espaço Due: cache offline + notificações push (FCM)
-const VERSAO = 'due-app-v2';
+const VERSAO = 'due-app-v3';
 const SHELL = ['/app/', '/app/index.html', '/app/styles.css', '/app/app.js', '/app/config.js', '/app/manifest.webmanifest',
   '/app/img/logo-dark.png', '/app/img/logo-light.png', '/app/img/icon-192.png', '/app/img/favicon.png'];
 

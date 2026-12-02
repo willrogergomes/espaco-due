@@ -21,12 +21,40 @@ service cloud.firestore {
         && request.resource.data.role == 'aluno'
         && request.resource.data.keys().hasOnly(['nome', 'email', 'role', 'criadoEm', 'telefone'])
         && request.resource.data.nome is string && request.resource.data.nome.size() <= 80;
-      // A própria pessoa só muda nome e telefone; o papel só a administração muda.
+      // A própria pessoa só muda nome e telefone; papel e e-mail só a administração muda.
       allow update: if isAdmin()
         || (signedIn() && request.auth.uid == uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'telefone'])
-            && request.resource.data.nome is string && request.resource.data.nome.size() <= 80);
+            && request.resource.data.nome is string && request.resource.data.nome.size() <= 80
+            && request.resource.data.get('telefone', '') is string && request.resource.data.get('telefone', '').size() <= 20);
       allow delete: if isAdmin();
+
+      // Dados pessoais (LGPD): CPF, nascimento e endereço.
+      // Ficam fora do documento principal porque professores(as) listam /users para montar turmas.
+      // Lê: a própria pessoa e a administração. Escreve: só a própria pessoa.
+      match /privado/{docId} {
+        allow read: if signedIn() && (request.auth.uid == uid || isAdmin());
+        allow create, update: if signedIn() && request.auth.uid == uid && docId == 'dados'
+          && dadosPessoaisValidos(request.resource.data);
+        allow delete: if signedIn() && (request.auth.uid == uid || isAdmin());
+      }
+    }
+
+    function textoAte(v, max) { return v is string && v.size() <= max; }
+    function dadosPessoaisValidos(d) {
+      return d.keys().hasOnly(['cpf', 'nascimento', 'endereco', 'atualizadoEm'])
+        && d.atualizadoEm == request.time
+        && d.cpf is string && (d.cpf == '' || d.cpf.matches('^[0-9]{11}$'))
+        && d.nascimento is string && (d.nascimento == '' || d.nascimento.matches('^(19|20)[0-9]{2}-[01][0-9]-[0-3][0-9]$'))
+        && d.endereco is map
+        && d.endereco.keys().hasOnly(['cep', 'rua', 'numero', 'complemento', 'bairro', 'cidade', 'uf'])
+        && d.endereco.get('cep', '') is string && (d.endereco.get('cep', '') == '' || d.endereco.cep.matches('^[0-9]{8}$'))
+        && textoAte(d.endereco.get('rua', ''), 120)
+        && textoAte(d.endereco.get('numero', ''), 20)
+        && textoAte(d.endereco.get('complemento', ''), 60)
+        && textoAte(d.endereco.get('bairro', ''), 80)
+        && textoAte(d.endereco.get('cidade', ''), 80)
+        && d.endereco.get('uf', '') is string && (d.endereco.get('uf', '') == '' || d.endereco.uf.matches('^[A-Z]{2}$'));
     }
 
     // ---------------------------------------------------------- turmas

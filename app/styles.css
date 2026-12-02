@@ -210,6 +210,14 @@ a.card { text-decoration: none; color: inherit; }
 .people .info div { min-width: 0; }
 .people .info b, .people .info small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .people select { width: auto; padding: 8px 10px; font-size: .9rem; }
+.people .p { flex-wrap: wrap; }
+.people .info { flex: 1 1 160px; }
+.people .acoes { display: flex; align-items: center; gap: 8px; flex: none; margin-left: auto; }
+.people .dados { flex-basis: 100%; background: var(--aqua-2); border-radius: 12px; padding: 12px 14px; }
+.people .dados[hidden] { display: none; }
+.dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px 16px; }
+.dl dt { font-size: .75rem; font-weight: 700; color: var(--gray-500); text-transform: uppercase; letter-spacing: .03em; }
+.dl dd { margin: 2px 0 0; white-space: pre-line; overflow-wrap: anywhere; }
 
 .seg { display: flex; gap: 6px; background: var(--white); padding: 4px; border-radius: 999px; box-shadow: var(--shadow); }
 .seg a { flex: 1; text-align: center; padding: 8px; border-radius: 999px; text-decoration: none; color: var(--gray-700); font-weight: 700; font-size: .88rem; }

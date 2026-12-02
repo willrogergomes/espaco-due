@@ -24,6 +24,64 @@ const initials = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
 
+// ------------------------------------------------- dados pessoais (LGPD)
+const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
+const soDigitos = (s) => String(s ?? '').replace(/\D/g, '');
+
+// CPF com os dois dígitos verificadores conferidos.
+function cpfValido(v) {
+  const c = soDigitos(v);
+  if (c.length !== 11 || /^(\d)\1{10}$/.test(c)) return false;
+  const dv = (n) => {
+    let s = 0;
+    for (let i = 0; i < n; i++) s += Number(c[i]) * (n + 1 - i);
+    const r = (s * 10) % 11;
+    return r === 10 ? 0 : r;
+  };
+  return dv(9) === Number(c[9]) && dv(10) === Number(c[10]);
+}
+
+const mascara = {
+  cpf: (v) => soDigitos(v).slice(0, 11)
+    .replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d)/, '$1.$2').replace(/(\d{3})(\d{1,2})$/, '$1-$2'),
+  cep: (v) => soDigitos(v).slice(0, 8).replace(/(\d{5})(\d)/, '$1-$2'),
+  tel: (v) => {
+    const d = soDigitos(v).slice(0, 11);
+    if (d.length <= 2) return d ? `(${d}` : '';
+    const meio = d.length > 10 ? 5 : 4;
+    return `(${d.slice(0, 2)}) ${d.slice(2, 2 + meio)}${d.length > 2 + meio ? '-' + d.slice(2 + meio) : ''}`;
+  },
+};
+function aplicarMascara(input, tipo) {
+  input.value = mascara[tipo](input.value);
+  input.addEventListener('input', () => { input.value = mascara[tipo](input.value); });
+}
+
+const hojeISO = () => new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10);
+function idade(iso) {
+  const [a, m, d] = iso.split('-').map(Number);
+  const h = new Date();
+  return h.getFullYear() - a - ((h.getMonth() + 1 < m || (h.getMonth() + 1 === m && h.getDate() < d)) ? 1 : 0);
+}
+function nascimentoTexto(iso) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return '';
+  const [a, m, d] = iso.split('-');
+  return `${d}/${m}/${a} (${idade(iso)} anos)`;
+}
+
+// Consulta opcional ao ViaCEP; devolve null se não achar ou se a internet falhar.
+async function buscarCep(cep) {
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), 6000);
+  try {
+    const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`, { signal: ctrl.signal });
+    const j = r.ok ? await r.json() : null;
+    return j && !j.erro ? j : null;
+  } catch { return null; } finally { clearTimeout(t); }
+}
+
+const privadoRef = (uid) => doc(db, 'users', uid, 'privado', 'dados');
+
 let toastTimer;
 function toast(msg, isError = false) {
   const t = document.getElementById('toast');
@@ -726,15 +784,47 @@ async function viewMural() {
 
 // ---------------------------------------------------------------- perfil
 async function viewPerfil() {
-  const main = shell('perfil', '');
+  const main = shell('perfil', '<div class="empty">Carregando…</div>');
   const pushOn = !!localStorage.getItem('due.pushToken') && 'Notification' in window && Notification.permission === 'granted';
+  let priv = {};
+  try {
+    const ps = await getDoc(privadoRef(S.user.uid));
+    if (ps.exists()) priv = ps.data();
+  } catch (e) { console.warn('Dados pessoais indisponíveis', e); }
+  if (!main.isConnected) return; // a pessoa já mudou de tela
+  const end = priv.endereco || {};
+  const campo = (id, rotulo, attrs = '', valor = '') =>
+    `<div class="field" style="margin:0"><label for="${id}">${rotulo}</label><input id="${id}" value="${esc(valor)}" ${attrs}></div>`;
   main.innerHTML = `
     <div class="page-head"><h1>Perfil</h1></div>
-    <form class="card" id="f">
+    <form class="card" id="f" novalidate>
       <div class="info" style="display:flex;gap:12px;align-items:center"><span class="avatar" style="width:52px;height:52px;font-size:1.2rem">${esc(initials(S.perfil.nome))}</span>
-        <div><b>${esc(S.perfil.email)}</b><br><span class="badge">${esc(PAPEIS[S.perfil.role] || S.perfil.role)}</span></div></div>
-      <div class="field" style="margin:0"><label for="nome">Nome</label><input id="nome" required value="${esc(S.perfil.nome)}"></div>
-      <div class="field" style="margin:0"><label for="tel">Telefone / WhatsApp (opcional)</label><input id="tel" type="tel" value="${esc(S.perfil.telefone || '')}" placeholder="(00) 00000-0000"></div>
+        <div><b>${esc(S.perfil.nome)}</b><br><span class="badge">${esc(PAPEIS[S.perfil.role] || S.perfil.role)}</span></div></div>
+      <div class="field" style="margin:0"><label for="email">E-mail</label><input id="email" type="email" value="${esc(S.perfil.email || S.user.email || '')}" readonly disabled>
+        <small class="muted">É o e-mail do seu login e não pode ser alterado aqui.</small></div>
+      ${campo('nome', 'Nome', 'required maxlength="80" autocomplete="name"', S.perfil.nome)}
+      ${campo('tel', 'Telefone / WhatsApp (opcional)', 'type="tel" inputmode="tel" autocomplete="tel" placeholder="(00) 00000-0000"', S.perfil.telefone || '')}
+
+      <h3 style="margin-top:8px">Dados pessoais</h3>
+      <p class="small muted" style="margin:0">Só você e a administração do estúdio veem estes dados. Usamos para o seu cadastro e contrato.</p>
+      <div class="row">
+        ${campo('cpf', 'CPF', 'inputmode="numeric" placeholder="000.000.000-00"', priv.cpf ? mascara.cpf(priv.cpf) : '')}
+        ${campo('nasc', 'Data de nascimento', `type="date" min="1900-01-01" max="${hojeISO()}" autocomplete="bday"`, priv.nascimento || '')}
+      </div>
+
+      <h3 style="margin-top:8px">Endereço</h3>
+      <div class="row">
+        <div class="field" style="margin:0"><label for="cep">CEP</label><input id="cep" inputmode="numeric" autocomplete="postal-code" placeholder="00000-000" value="${esc(end.cep ? mascara.cep(end.cep) : '')}">
+          <small class="muted" id="cepInfo"></small></div>
+        <div class="field" style="margin:0"><label for="uf">UF</label><select id="uf"><option value="">—</option>${UFS.map((u) => `<option ${end.uf === u ? 'selected' : ''}>${u}</option>`).join('')}</select></div>
+      </div>
+      ${campo('rua', 'Rua', 'maxlength="120" autocomplete="address-line1"', end.rua || '')}
+      <div class="row">
+        ${campo('numero', 'Número', 'maxlength="20"', end.numero || '')}
+        ${campo('compl', 'Complemento', 'maxlength="60" placeholder="Apto, bloco…" autocomplete="address-line2"', end.complemento || '')}
+      </div>
+      ${campo('bairro', 'Bairro', 'maxlength="80"', end.bairro || '')}
+      ${campo('cidade', 'Cidade', 'maxlength="80" autocomplete="address-level2"', end.cidade || '')}
       <button class="btn" type="submit">Salvar</button>
     </form>
 
@@ -757,12 +847,60 @@ async function viewPerfil() {
 
     <button class="btn dark block" id="sairConta">Sair da conta</button>`;
 
+  aplicarMascara($('#tel', main), 'tel');
+  aplicarMascara($('#cpf', main), 'cpf');
+  aplicarMascara($('#cep', main), 'cep');
+
+  const cpfIn = $('#cpf', main);
+  cpfIn.addEventListener('input', () => cpfIn.setCustomValidity(''));
+  cpfIn.addEventListener('blur', () => {
+    if (cpfIn.value && !cpfValido(cpfIn.value)) { cpfIn.setCustomValidity('CPF inválido'); cpfIn.reportValidity(); }
+  });
+
+  // Ao completar o CEP, preenche rua, bairro, cidade e UF pelo ViaCEP (se der certo).
+  const cepIn = $('#cep', main);
+  let ultimoCep = soDigitos(cepIn.value);
+  cepIn.addEventListener('input', async () => {
+    const cep = soDigitos(cepIn.value);
+    if (cep.length !== 8 || cep === ultimoCep) return;
+    ultimoCep = cep;
+    const info = $('#cepInfo', main);
+    info.textContent = 'Buscando endereço…';
+    const r = await buscarCep(cep);
+    if (soDigitos(cepIn.value) !== cep) return;
+    if (!r) { info.textContent = 'CEP não encontrado. Preencha o endereço à mão.'; return; }
+    info.textContent = '';
+    if (r.logradouro) $('#rua', main).value = r.logradouro;
+    if (r.bairro) $('#bairro', main).value = r.bairro;
+    if (r.localidade) $('#cidade', main).value = r.localidade;
+    if (UFS.includes(r.uf)) $('#uf', main).value = r.uf;
+    $(r.logradouro ? '#numero' : '#rua', main).focus();
+  });
+
   $('#f', main).addEventListener('submit', async (ev) => {
     ev.preventDefault();
-    const nome = $('#nome', main).value.trim();
-    const telefone = $('#tel', main).value.trim();
+    const v = (id) => $('#' + id, main).value.trim();
+    const nome = v('nome');
+    const telefone = v('tel');
+    const cpf = soDigitos(v('cpf'));
+    const nascimento = v('nasc');
+    const endereco = {
+      cep: soDigitos(v('cep')), rua: v('rua'), numero: v('numero'), complemento: v('compl'),
+      bairro: v('bairro'), cidade: v('cidade'), uf: v('uf'),
+    };
+    const erro = (id, msg) => { toast(msg, true); $('#' + id, main).focus(); };
+    if (!nome) return erro('nome', 'Informe seu nome.');
+    if (telefone && ![10, 11].includes(soDigitos(telefone).length)) return erro('tel', 'Telefone incompleto. Use DDD + número.');
+    if (cpf && !cpfValido(cpf)) return erro('cpf', 'CPF inválido. Confira os números.');
+    if (nascimento && (!/^\d{4}-\d{2}-\d{2}$/.test(nascimento) || nascimento < '1900-01-01' || nascimento > hojeISO())) {
+      return erro('nasc', 'Data de nascimento inválida.');
+    }
+    if (endereco.cep && endereco.cep.length !== 8) return erro('cep', 'CEP incompleto.');
     try {
-      await updateDoc(doc(db, 'users', S.user.uid), { nome, telefone });
+      const batch = writeBatch(db);
+      batch.update(doc(db, 'users', S.user.uid), { nome, telefone });
+      batch.set(privadoRef(S.user.uid), { cpf, nascimento, endereco, atualizadoEm: serverTimestamp() });
+      await batch.commit();
       Object.assign(S.perfil, { nome, telefone });
       toast('Perfil salvo.');
       route();
@@ -783,6 +921,21 @@ async function viewPerfil() {
 }
 
 // ------------------------------------------------------------- usuários
+function dadosPessoaisHTML(u, p) {
+  const e = p?.endereco || {};
+  const item = (rotulo, valor) => `<div><dt>${rotulo}</dt><dd>${valor ? esc(valor) : '<span class="muted">não informado</span>'}</dd></div>`;
+  const linha1 = [e.rua, e.numero].filter(Boolean).join(', ') + (e.complemento ? ` (${e.complemento})` : '');
+  const linha2 = [e.bairro, [e.cidade, e.uf].filter(Boolean).join('/')].filter(Boolean).join(' · ');
+  const endereco = [linha1, linha2, e.cep ? 'CEP ' + mascara.cep(e.cep) : ''].filter(Boolean).join('\n');
+  return `<dl class="dl">
+    ${item('E-mail', u.email)}
+    ${item('Telefone', u.telefone)}
+    ${item('CPF', p?.cpf ? mascara.cpf(p.cpf) : '')}
+    ${item('Nascimento', nascimentoTexto(p?.nascimento))}
+    ${item('Endereço', endereco)}
+  </dl>`;
+}
+
 async function viewUsuarios() {
   if (!isAdmin()) { location.hash = '#/inicio'; return; }
   const main = shell('usuarios', '<div class="empty">Carregando…</div>');
@@ -794,9 +947,13 @@ async function viewUsuarios() {
     return `<section class="card"><h3>${titulo} (${lista.length})</h3><div class="people">
       ${lista.length ? lista.map((u) => `<div class="p">
         <div class="info"><span class="avatar">${esc(initials(u.nome))}</span><div><b>${esc(u.nome)}</b><small class="muted">${esc(u.email)}${u.telefone ? ' · ' + esc(u.telefone) : ''}</small></div></div>
-        <select data-uid="${u.id}" ${u.id === S.user.uid ? 'disabled title="Você não pode mudar o próprio papel"' : ''}>
-          ${Object.entries(PAPEIS).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}
-        </select></div>`).join('') : '<p class="muted small">Ninguém por aqui.</p>'}
+        <div class="acoes">
+          <button type="button" class="btn sm ghost" data-dados="${u.id}" aria-expanded="false">Dados</button>
+          <select data-uid="${u.id}" ${u.id === S.user.uid ? 'disabled title="Você não pode mudar o próprio papel"' : ''}>
+            ${Object.entries(PAPEIS).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}
+          </select>
+        </div>
+        <div class="dados" hidden></div></div>`).join('') : '<p class="muted small">Ninguém por aqui.</p>'}
     </div></section>`;
   };
   main.innerHTML = `
@@ -811,6 +968,21 @@ async function viewUsuarios() {
     const q = e.target.value.toLowerCase();
     $$('.people .p', main).forEach((p) => { p.style.display = p.textContent.toLowerCase().includes(q) ? '' : 'none'; });
   });
+  // Dados pessoais: só carregam quando a administração abre (menos leituras e menos exposição).
+  $$('button[data-dados]', main).forEach((btn) => btn.addEventListener('click', async () => {
+    const box = btn.closest('.p').querySelector('.dados');
+    const abrir = box.hidden;
+    box.hidden = !abrir;
+    btn.setAttribute('aria-expanded', String(abrir));
+    if (!abrir || box.dataset.ok) return;
+    const u = users.find((x) => x.id === btn.dataset.dados);
+    box.innerHTML = '<span class="muted small">Carregando…</span>';
+    try {
+      const ps = await getDoc(privadoRef(u.id));
+      box.innerHTML = dadosPessoaisHTML(u, ps.exists() ? ps.data() : null);
+      box.dataset.ok = '1';
+    } catch (e) { box.innerHTML = `<span class="small" style="color:var(--danger)">${esc(errMsg(e))}</span>`; }
+  }));
   $$('select[data-uid]', main).forEach((sel) => sel.addEventListener('change', async () => {
     try {
       await updateDoc(doc(db, 'users', sel.dataset.uid), { role: sel.value });
