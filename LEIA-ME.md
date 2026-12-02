@@ -18,8 +18,9 @@ Tudo roda no plano gratuito:
 
 ```
 site/             site institucional
-  conteudo.json   <- textos, endereço, WhatsApp, profissionais (edite aqui)
+  conteudo.json   <- textos, endereço, WhatsApp, profissionais, aparelhos (edite aqui)
   assets/img/profissionais/  <- fotos das profissionais
+  assets/img/espaco/         <- fotos do estúdio e dos aparelhos (página O Espaço)
   gerar.mjs       gera as páginas (roda sozinho no deploy)
 app/              app do aluno (fica em /app)
   config.js       <- configuração do Firebase

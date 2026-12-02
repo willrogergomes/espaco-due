@@ -77,6 +77,71 @@
     }
   ],
 
+  "espaco": {
+    "_leia": "Página O Espaço (/espaco/). Fotos: coloque os arquivos em site/assets/img/espaco/ e escreva só o nome do arquivo em \"foto\" (ex.: \"reformer.jpg\"). Use JPG na horizontal (4:3), com uns 1200 px de largura e menos de 300 KB. Foto vazia mostra um quadro reservado. Apague da lista os aparelhos que o estúdio não tem e tire os [CONFIRMAR] dos que tem.",
+    "titulo": "O Espaço",
+    "subtitulo": "Conheça o estúdio e os aparelhos que usamos nas aulas.",
+    "paragrafos": [
+      "[PREENCHER: descreva o estúdio, por exemplo o tamanho da sala, a luz natural, o clima do ambiente e quantos alunos cabem por aula.]",
+      "Todos os aparelhos são ajustados para cada aluno, e as profissionais acompanham cada exercício de perto. Abaixo você conhece cada um deles e para que servem."
+    ],
+    "fotos": [
+      { "foto": "", "legenda": "Sala de aula" },
+      { "foto": "", "legenda": "Recepção" },
+      { "foto": "", "legenda": "Detalhe do ambiente" }
+    ],
+    "equipamentos": [
+      {
+        "id": "reformer",
+        "nome": "Reformer",
+        "foto": "",
+        "oQueE": "O aparelho mais conhecido do Pilates: uma cama com um carrinho que desliza sobre trilhos, presa a molas de diferentes tensões, com barra para os pés e alças para mãos e pés.",
+        "uso": "Permite fazer exercícios deitado, sentado, ajoelhado ou em pé. As molas ajudam ou desafiam o movimento, o que torna o Reformer ótimo tanto para quem está começando quanto para quem busca mais intensidade.",
+        "beneficios": ["Fortalece o corpo todo, principalmente o core", "Melhora a postura e o alinhamento", "Carga ajustada ao seu nível"]
+      },
+      {
+        "id": "cadillac",
+        "nome": "Cadillac (Trapézio)",
+        "foto": "",
+        "oQueE": "[CONFIRMAR se o estúdio tem] Uma maca elevada com uma estrutura de barras em cima, onde ficam molas, barras móveis e alças.",
+        "uso": "É o aparelho mais versátil do estúdio: tem exercícios de alongamento, fortalecimento e mobilidade da coluna, e o apoio da maca torna muitos movimentos acessíveis para quem está em reabilitação ou tem pouca mobilidade.",
+        "beneficios": ["Alongamento com segurança", "Mobilidade da coluna", "Exercícios com apoio para reabilitação"]
+      },
+      {
+        "id": "chair",
+        "nome": "Chair",
+        "foto": "",
+        "oQueE": "[CONFIRMAR se o estúdio tem] Um banco compacto com um pedal ligado a molas. Também é chamado de Wunda Chair ou Step Chair.",
+        "uso": "Os exercícios são feitos sentado, em pé ou apoiado no banco, empurrando o pedal. Exige equilíbrio e controle, e trabalha muito pernas, glúteos, braços e o centro do corpo.",
+        "beneficios": ["Força de pernas e glúteos", "Equilíbrio e estabilidade", "Controle do movimento"]
+      },
+      {
+        "id": "barrel",
+        "nome": "Barrel (Ladder Barrel)",
+        "foto": "",
+        "oQueE": "[CONFIRMAR se o estúdio tem] Um barril curvo acolchoado ao lado de uma pequena escada de madeira.",
+        "uso": "A curva do barril apoia a coluna em extensões, flexões e inclinações laterais, e a escada serve de apoio para os pés e as mãos. É muito usado para alongar e dar mobilidade à coluna e ao quadril.",
+        "beneficios": ["Flexibilidade da coluna", "Alongamento de quadril e posteriores", "Abertura do peito e dos ombros"]
+      },
+      {
+        "id": "spine-corrector",
+        "nome": "Spine Corrector",
+        "foto": "",
+        "oQueE": "[CONFIRMAR se o estúdio tem] Um meio barril baixo, com um degrau, que fica direto no chão ou sobre o colchonete.",
+        "uso": "Apoia a coluna em exercícios de abdômen, alongamento e respiração. Ajuda a corrigir a postura e a soltar a região torácica, que costuma ficar rígida para quem passa muito tempo sentado.",
+        "beneficios": ["Postura e alinhamento da coluna", "Fortalecimento abdominal", "Respiração mais ampla"]
+      },
+      {
+        "id": "acessorios",
+        "nome": "Colchonetes e acessórios",
+        "foto": "",
+        "oQueE": "[CONFIRMAR quais o estúdio tem] Colchonetes para as aulas de solo e acessórios como bola suíça, bola pequena, anel (magic circle), faixa elástica e rolo.",
+        "uso": "São a base do Mat Pilates e complementam as aulas nos aparelhos. Os acessórios aumentam ou diminuem a dificuldade dos exercícios e deixam a aula variada.",
+        "beneficios": ["Consciência corporal", "Variedade nas aulas", "Exercícios que você pode levar para casa"]
+      }
+    ]
+  },
+
   "profissionais": [
     {
       "slug": "profissional-1",

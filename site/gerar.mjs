@@ -77,7 +77,7 @@ const migalhas = (itens) => ({
 });
 
 // ----------------------------------------------------------------- layout
-const NAV = [['/', 'Início'], ['/sobre/', 'Sobre'], ['/modalidades/', 'Modalidades'], ['/profissionais/', 'Profissionais'], ['/contato/', 'Contato']];
+const NAV = [['/', 'Início'], ['/sobre/', 'Sobre'], ['/modalidades/', 'Modalidades'], ['/espaco/', 'O Espaço'], ['/profissionais/', 'Profissionais'], ['/contato/', 'Contato']];
 
 function pagina({ caminho, titulo, descricao, corpo, ld = [], tipoOG = 'website', imagem, semIndex = false }) {
   const tituloFinal = caminho === '/' ? titulo : `${titulo} | ${C.nomeCompleto}`;
@@ -336,6 +336,43 @@ ${C.modalidades.map((m, i) => `
   <p>${txt(m.texto)}</p>
   ${m.beneficios?.length ? `<ul class="checks">${m.beneficios.map((b) => `<li>${ico.check}${txt(b)}</li>`).join('')}</ul>` : ''}
 </div></section>`).join('')}
+${ctaFinal()}`,
+});
+
+// Página "O Espaço": fotos do ambiente e os aparelhos, tudo vindo de conteudo.json (seção "espaco").
+const ESP = C.espaco;
+const fotoEspaco = (arquivo, alt, w, h) => arquivo
+  ? `<img src="/assets/img/espaco/${esc(arquivo)}" alt="${esc(alt)}" loading="lazy" width="${w}" height="${h}">`
+  : `<div class="foto-reservada"><span>${esc(alt)}</span><mark class="preencher">[PREENCHER: foto]</mark></div>`;
+if (ESP) paginas['/espaco/'] = pagina({
+  caminho: '/espaco/',
+  titulo: `${ESP.titulo}: estrutura e aparelhos de Pilates`,
+  descricao: `Conheça o ${C.nomeCompleto} e os aparelhos usados nas aulas: ${ESP.equipamentos.map((e) => e.nome).join(', ')}.`,
+  imagem: ((f) => f && `${URL_SITE}/assets/img/espaco/${f.foto}`)([...ESP.fotos, ...ESP.equipamentos].find((x) => x.foto)) || undefined,
+  ld: [migalhas([[ESP.titulo, '/espaco/']])],
+  corpo: `
+<section class="cab"><div class="sec-in"><h1>${esc(ESP.titulo)}</h1><p>${txt(ESP.subtitulo)}</p>
+  <nav class="indice">${ESP.equipamentos.map((e) => `<a href="#${e.id}">${esc(e.nome)}</a>`).join('')}</nav></div></section>
+<section class="sec"><div class="sec-in">
+  <div class="estreito texto">${ESP.paragrafos.map((p) => `<p>${txt(p)}</p>`).join('')}</div>
+  ${ESP.fotos?.length ? `<div class="galeria">${ESP.fotos.map((f) => `<figure>${fotoEspaco(f.foto, f.legenda, 800, 600)}${f.foto && f.legenda ? `<figcaption>${esc(f.legenda)}</figcaption>` : ''}</figure>`).join('')}</div>` : ''}
+</div></section>
+<section class="sec clara"><div class="sec-in">
+  <p class="sobretitulo">Estrutura</p>
+  <h2>Nossos aparelhos</h2>
+  <div class="equipamentos">
+  ${ESP.equipamentos.map((e) => `
+  <article class="equip" id="${e.id}">
+    ${fotoEspaco(e.foto, e.nome, 800, 600)}
+    <div class="texto">
+      <h3>${esc(e.nome)}</h3>
+      <p><b>O que é:</b> ${txt(e.oQueE)}</p>
+      <p><b>Para que serve:</b> ${txt(e.uso)}</p>
+      ${e.beneficios?.length ? `<ul class="checks">${e.beneficios.map((b) => `<li>${ico.check}${txt(b)}</li>`).join('')}</ul>` : ''}
+    </div>
+  </article>`).join('')}
+  </div>
+</div></section>
 ${ctaFinal()}`,
 });
 
