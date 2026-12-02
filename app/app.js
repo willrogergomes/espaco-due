@@ -7,7 +7,7 @@ const {
 } = await import(`${FB}/firebase-auth.js`);
 const {
   getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc,
-  collection, query, where, orderBy, limit, getDocs, onSnapshot, runTransaction, serverTimestamp, writeBatch,
+  collection, query, where, orderBy, limit, getDocs, onSnapshot, runTransaction, serverTimestamp, writeBatch, deleteField,
 } = await import(`${FB}/firebase-firestore.js`);
 
 const CFG = self.APP_CONFIG || {};
@@ -23,6 +23,82 @@ const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '
 const initials = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
+
+// ------------------------------------------------------- foto de perfil
+// A foto é reduzida no próprio aparelho para 160×160 px (WebP, ou JPEG onde não houver WebP)
+// e guardada como texto no documento users/{uid}: ~10 KB por pessoa, sem precisar do Storage
+// (que exige o plano pago do Firebase). Mil alunos ocupam uns 10 MB do 1 GB gratuito.
+const FOTO_LADO = 160;
+const FOTO_MAX = 40000; // caracteres; o mesmo limite está em firestore.rules
+const fotoOk = (f) => typeof f === 'string' && /^data:image\/(webp|jpeg);base64,/.test(f);
+
+function avatarHTML(nome, foto, estilo = '') {
+  const st = estilo ? ` style="${estilo}"` : '';
+  return fotoOk(foto)
+    ? `<span class="avatar"${st}><img src="${esc(foto)}" alt="" loading="lazy" decoding="async"></span>`
+    : `<span class="avatar"${st}>${esc(initials(nome))}</span>`;
+}
+
+async function abrirImagem(file) {
+  try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { /* navegador antigo: usa <img> */ }
+  const url = URL.createObjectURL(file);
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    return img;
+  } catch {
+    throw new Error('Não consegui abrir essa imagem. Tente uma foto em JPG ou PNG.');
+  } finally { URL.revokeObjectURL(url); }
+}
+
+async function comprimirFoto(file) {
+  if (!file?.type?.startsWith('image/')) throw new Error('Escolha um arquivo de imagem.');
+  let fonte = await abrirImagem(file);
+  const w = fonte.width, h = fonte.height;
+  if (!w || !h) throw new Error('Não consegui abrir essa imagem.');
+  // Recorte quadrado no centro.
+  let lado = Math.min(w, h), sx = (w - lado) / 2, sy = (h - lado) / 2;
+  // Fotos grandes descem em etapas, para não ficarem serrilhadas.
+  while (lado > FOTO_LADO * 3) {
+    const meio = Math.round(lado / 2);
+    const c = document.createElement('canvas');
+    c.width = c.height = meio;
+    const cx = c.getContext('2d');
+    cx.imageSmoothingQuality = 'high';
+    cx.drawImage(fonte, sx, sy, lado, lado, 0, 0, meio, meio);
+    fonte.close?.();
+    fonte = c; lado = meio; sx = 0; sy = 0;
+  }
+  const c = document.createElement('canvas');
+  c.width = c.height = FOTO_LADO;
+  const cx = c.getContext('2d');
+  cx.imageSmoothingQuality = 'high';
+  cx.fillStyle = '#fff'; // PNG com transparência vira fundo branco no JPEG
+  cx.fillRect(0, 0, FOTO_LADO, FOTO_LADO);
+  cx.drawImage(fonte, sx, sy, lado, lado, 0, 0, FOTO_LADO, FOTO_LADO);
+  fonte.close?.();
+  for (const q of [0.82, 0.7, 0.55, 0.4]) {
+    let url = c.toDataURL('image/webp', q);
+    if (!url.startsWith('data:image/webp')) url = c.toDataURL('image/jpeg', q);
+    if (url.length <= FOTO_MAX) return url;
+  }
+  throw new Error('A foto ficou grande demais. Tente outra.');
+}
+
+// Fotos de outras pessoas (listas de alunos da turma). Guardadas na memória enquanto o app
+// está aberto, para não repetir leituras no Firestore a cada tela.
+const fotosCache = new Map();
+async function fotosDe(uids) {
+  const faltam = [...new Set(uids)].filter((u) => u && !fotosCache.has(u));
+  await Promise.all(faltam.map(async (u) => {
+    try {
+      const s = await getDoc(doc(db, 'users', u));
+      fotosCache.set(u, s.exists() ? s.data().foto || '' : '');
+    } catch { /* sem permissão ou offline: fica com as iniciais */ }
+  }));
+  return Object.fromEntries(uids.map((u) => [u, fotosCache.get(u) || '']));
+}
 
 // ------------------------------------------------- dados pessoais (LGPD)
 const UFS = ['AC', 'AL', 'AP', 'AM', 'BA', 'CE', 'DF', 'ES', 'GO', 'MA', 'MT', 'MS', 'MG', 'PA', 'PB', 'PR', 'PE', 'PI', 'RJ', 'RN', 'RS', 'RO', 'RR', 'SC', 'SP', 'SE', 'TO'];
@@ -292,7 +368,7 @@ function shell(rota, conteudo) {
   app$.innerHTML = `
     <header class="topbar">
       <a href="#/inicio"><img src="/app/img/logo-dark.png" alt="Espaço Due"></a>
-      <div class="who"><b>${esc(S.perfil.nome)}</b><br>${esc(PAPEIS[S.perfil.role] || '')}</div>
+      <a class="me" href="#/perfil"><div class="who"><b>${esc(S.perfil.nome)}</b><br>${esc(PAPEIS[S.perfil.role] || '')}</div>${avatarHTML(S.perfil.nome, S.perfil.foto)}</a>
     </header>
     <main id="main">${conteudo}</main>
     <nav class="nav">
@@ -585,6 +661,8 @@ async function viewTurma(m) {
   if (podeVerAlunos) {
     const s = await getDocs(query(collection(db, 'inscricoes'), where('turmaId', '==', id)));
     alunos = s.docs.map((d) => d.data()).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
+    const fotos = await fotosDe(alunos.map((a) => a.uid));
+    alunos.forEach((a) => { a.foto = fotos[a.uid]; });
   }
   let inscrito = false;
   if (!isStaff()) inscrito = (await getDoc(doc(db, 'inscricoes', `${id}_${S.user.uid}`))).exists();
@@ -624,7 +702,7 @@ async function viewTurma(m) {
     ${podeVerAlunos ? `<section class="card">
       <div class="card-head"><h3>Alunos (${alunos.length})</h3></div>
       <div class="people">${alunos.length ? alunos.map((a) => `
-        <div class="p"><div class="info"><span class="avatar">${esc(initials(a.nome))}</span><div><b>${esc(a.nome)}</b><small class="muted">${esc(a.email)}</small></div></div>
+        <div class="p"><div class="info">${avatarHTML(a.nome, a.foto)}<div><b>${esc(a.nome)}</b><small class="muted">${esc(a.email)}</small></div></div>
         ${isAdmin() ? `<button class="btn sm danger" data-remover="${esc(a.uid)}" data-nome="${esc(a.nome)}">Remover</button>` : ''}</div>`).join('') : '<p class="muted small">Nenhum aluno inscrito ainda.</p>'}</div>
     </section>` : ''}`;
 
@@ -798,8 +876,14 @@ async function viewPerfil() {
   main.innerHTML = `
     <div class="page-head"><h1>Perfil</h1></div>
     <form class="card" id="f" novalidate>
-      <div class="info" style="display:flex;gap:12px;align-items:center"><span class="avatar" style="width:52px;height:52px;font-size:1.2rem">${esc(initials(S.perfil.nome))}</span>
-        <div><b>${esc(S.perfil.nome)}</b><br><span class="badge">${esc(PAPEIS[S.perfil.role] || S.perfil.role)}</span></div></div>
+      <div class="info" style="display:flex;gap:14px;align-items:center">${avatarHTML(S.perfil.nome, S.perfil.foto, 'width:72px;height:72px;font-size:1.5rem')}
+        <div><b>${esc(S.perfil.nome)}</b><br><span class="badge">${esc(PAPEIS[S.perfil.role] || S.perfil.role)}</span>
+          <div class="btn-row" style="margin-top:8px">
+            <label class="btn sm ghost" for="fotoIn" id="fotoBtn">${S.perfil.foto ? 'Trocar foto' : 'Adicionar foto'}</label>
+            ${S.perfil.foto ? '<button type="button" class="btn sm danger" id="fotoDel">Remover</button>' : ''}
+          </div>
+          <input type="file" id="fotoIn" accept="image/*" hidden></div></div>
+      <p class="small muted" style="margin:0">Sua foto aparece só para você, professores e administração. Ela é reduzida no celular antes de enviar.</p>
       <div class="field" style="margin:0"><label for="email">E-mail</label><input id="email" type="email" value="${esc(S.perfil.email || S.user.email || '')}" readonly disabled>
         <small class="muted">É o e-mail do seu login e não pode ser alterado aqui.</small></div>
       ${campo('nome', 'Nome', 'required maxlength="80" autocomplete="name"', S.perfil.nome)}
@@ -846,6 +930,32 @@ async function viewPerfil() {
     ${CFG.whatsapp ? `<a class="card" href="https://wa.me/${esc(CFG.whatsapp.replace(/\D/g, ''))}" target="_blank" rel="noopener"><h3>Falar com o estúdio</h3><p class="small muted">WhatsApp</p></a>` : ''}
 
     <button class="btn dark block" id="sairConta">Sair da conta</button>`;
+
+  $('#fotoIn', main).addEventListener('change', async (ev) => {
+    const file = ev.target.files?.[0];
+    ev.target.value = '';
+    if (!file) return;
+    const btn = $('#fotoBtn', main);
+    btn.textContent = 'Enviando…';
+    try {
+      const foto = await comprimirFoto(file);
+      await updateDoc(doc(db, 'users', S.user.uid), { foto });
+      S.perfil.foto = foto;
+      fotosCache.set(S.user.uid, foto);
+      toast('Foto atualizada.');
+      route();
+    } catch (e) { toast(errMsg(e), true); btn.textContent = S.perfil.foto ? 'Trocar foto' : 'Adicionar foto'; }
+  });
+  $('#fotoDel', main)?.addEventListener('click', async () => {
+    if (!confirm('Remover sua foto?')) return;
+    try {
+      await updateDoc(doc(db, 'users', S.user.uid), { foto: deleteField() });
+      delete S.perfil.foto;
+      fotosCache.set(S.user.uid, '');
+      toast('Foto removida.');
+      route();
+    } catch (e) { toast(errMsg(e), true); }
+  });
 
   aplicarMascara($('#tel', main), 'tel');
   aplicarMascara($('#cpf', main), 'cpf');
@@ -946,7 +1056,7 @@ async function viewUsuarios() {
     const lista = grupo(r);
     return `<section class="card"><h3>${titulo} (${lista.length})</h3><div class="people">
       ${lista.length ? lista.map((u) => `<div class="p">
-        <div class="info"><span class="avatar">${esc(initials(u.nome))}</span><div><b>${esc(u.nome)}</b><small class="muted">${esc(u.email)}${u.telefone ? ' · ' + esc(u.telefone) : ''}</small></div></div>
+        <div class="info">${avatarHTML(u.nome, u.foto)}<div><b>${esc(u.nome)}</b><small class="muted">${esc(u.email)}${u.telefone ? ' · ' + esc(u.telefone) : ''}</small></div></div>
         <div class="acoes">
           <button type="button" class="btn sm ghost" data-dados="${u.id}" aria-expanded="false">Dados</button>
           <select data-uid="${u.id}" ${u.id === S.user.uid ? 'disabled title="Você não pode mudar o próprio papel"' : ''}>
@@ -979,8 +1089,20 @@ async function viewUsuarios() {
     box.innerHTML = '<span class="muted small">Carregando…</span>';
     try {
       const ps = await getDoc(privadoRef(u.id));
-      box.innerHTML = dadosPessoaisHTML(u, ps.exists() ? ps.data() : null);
+      box.innerHTML = dadosPessoaisHTML(u, ps.exists() ? ps.data() : null)
+        + (u.foto ? '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn sm danger" data-tirar-foto>Remover foto</button></div>' : '');
       box.dataset.ok = '1';
+      // Moderação: a administração pode tirar uma foto inadequada.
+      $('[data-tirar-foto]', box)?.addEventListener('click', async () => {
+        if (!confirm(`Remover a foto de ${u.nome}?`)) return;
+        try {
+          await updateDoc(doc(db, 'users', u.id), { foto: deleteField() });
+          fotosCache.set(u.id, '');
+          if (u.id === S.user.uid) delete S.perfil.foto;
+          toast('Foto removida.');
+          route();
+        } catch (e) { toast(errMsg(e), true); }
+      });
     } catch (e) { box.innerHTML = `<span class="small" style="color:var(--danger)">${esc(errMsg(e))}</span>`; }
   }));
   $$('select[data-uid]', main).forEach((sel) => sel.addEventListener('change', async () => {
