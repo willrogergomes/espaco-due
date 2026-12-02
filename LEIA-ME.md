@@ -46,6 +46,8 @@ O código fica em https://github.com/willrogergomes/espaco-due e os dois Workers
 
 Os segredos (`FIREBASE_CLIENT_EMAIL`, `FIREBASE_PRIVATE_KEY`, `RUN_KEY`) ficam só no Cloudflare e nunca vão para o GitHub. O andamento de cada publicação aparece em Workers & Pages > (worker) > Deployments.
 
+Se um deploy automático falhar, o site continua no ar com a versão anterior; o motivo aparece no log do build.
+
 O modo manual abaixo continua funcionando, se precisar.
 
 ## Publicar manualmente (Windows PowerShell)
