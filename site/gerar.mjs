@@ -28,6 +28,7 @@ const zap = (C.whatsapp || '').replace(/\D/g, '');
 const zapLink = zap ? `https://wa.me/${zap.startsWith('55') ? zap : '55' + zap}?text=${encodeURIComponent(C.whatsappMensagem || '')}` : '/contato/';
 const insta = (C.instagram || '').replace(/^@/, '').replace(/^https?:\/\/(www\.)?instagram\.com\//, '').replace(/\/$/, '');
 const instaLink = insta ? `https://instagram.com/${insta}` : '';
+const feedInsta = (C.instagramFeed || '').trim();
 const mapsBusca = enderecoLinha ? `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(C.nomeCompleto + ', ' + enderecoLinha)}` : '';
 
 const profs = C.profissionais.map((p, i) => ({ ...p, nomeExib: p.nome || `Profissional ${i + 1}` }));
@@ -178,6 +179,43 @@ const cartaoProf = (p) => `
   <span class="mais">Conhecer ›</span>
 </a>`;
 
+// Feed do Instagram: o HTML vem pronto (título e botão de seguir) e um script pequeno busca as
+// últimas publicações no Worker depois que a página carrega. As fotos continuam hospedadas no
+// Instagram. Sem token/feed, fica só o botão de seguir (ou a seção some, se não houver @).
+const secaoInstagram = () => (!feedInsta && !instaLink) ? '' : `
+<section class="sec clara insta" id="instagram"${instaLink ? '' : ' hidden'}${feedInsta ? ` data-feed="${esc(feedInsta)}"` : ''}>
+  <div class="sec-in">
+    <p class="sobretitulo">Instagram</p>
+    <h2>O dia a dia do estúdio</h2>
+    <div class="insta-grade"></div>
+    <div class="acoes"><a class="btn insta-seguir" href="${instaLink || 'https://www.instagram.com/'}" target="_blank" rel="noopener">${ico.insta}<span>${insta ? `Siga @${esc(insta)}` : 'Siga no Instagram'}</span></a></div>
+  </div>
+</section>${feedInsta ? `
+<script>
+addEventListener('load', () => {
+  const s = document.getElementById('instagram'), g = s.querySelector('.insta-grade');
+  fetch(s.dataset.feed).then((r) => (r.ok ? r.json() : null)).then((d) => {
+    const posts = ((d && d.posts) || []).filter((p) => /^https:\\/\\/(www\\.)?instagram\\.com\\//.test(p.link) && /^https:\\/\\//.test(p.img)).slice(0, 8);
+    if (posts.length < 3) return;
+    for (const p of posts) {
+      const a = document.createElement('a');
+      a.href = p.link; a.target = '_blank'; a.rel = 'noopener';
+      a.className = 'insta-item ' + (p.tipo || 'foto');
+      a.setAttribute('aria-label', (p.tipo === 'video' ? 'Vídeo' : 'Foto') + ' no Instagram' + (p.legenda ? ': ' + p.legenda : ''));
+      const i = new Image(320, 320);
+      i.src = p.img; i.alt = ''; i.loading = 'lazy'; i.decoding = 'async';
+      i.onerror = () => a.remove();
+      a.append(i); g.append(a);
+    }
+${insta ? '' : `    if (d.usuario) {
+      const b = s.querySelector('.insta-seguir');
+      b.href = 'https://www.instagram.com/' + d.usuario + '/'; b.lastChild.textContent = 'Siga @' + d.usuario;
+    }
+`}    s.hidden = false;
+  }).catch(() => {});
+});
+</script>` : ''}`;
+
 // ------------------------------------------------------------- páginas
 const paginas = {};
 
@@ -245,6 +283,8 @@ paginas['/'] = pagina({
     <div class="acoes"><a class="btn" href="/app/">Abrir o app do aluno</a></div>
   </div>
 </section>
+
+${secaoInstagram()}
 
 <section class="sec">
   <div class="sec-in estreito">
@@ -388,7 +428,7 @@ paginas['/privacidade/'] = pagina({
   <h2>Cookies e anúncios</h2>
   <p>Este site pode exibir anúncios do Google AdSense. O Google e seus parceiros usam cookies para mostrar anúncios com base nas suas visitas a este e a outros sites. Você pode desativar a publicidade personalizada nas <a href="https://adssettings.google.com" target="_blank" rel="noopener">Configurações de anúncios do Google</a>. Saiba mais em <a href="https://policies.google.com/technologies/ads?hl=pt-BR" target="_blank" rel="noopener">Como o Google usa cookies em publicidade</a>.</p>
   <h2>Com quem compartilhamos</h2>
-  <p>Usamos serviços de terceiros para funcionar: Google Firebase (login, banco de dados e notificações do app), Cloudflare (hospedagem) e, quando ativo, Google AdSense. Não vendemos seus dados.</p>
+  <p>Usamos serviços de terceiros para funcionar: Google Firebase (login, banco de dados e notificações do app), Cloudflare (hospedagem), Instagram (as fotos da seção do Instagram na página inicial são carregadas direto dos servidores da Meta) e, quando ativo, Google AdSense. Não vendemos seus dados.</p>
   <h2>Seus direitos</h2>
   <p>Você pode pedir acesso, correção ou exclusão dos seus dados a qualquer momento pelo contato ${C.email ? `<a href="mailto:${esc(C.email)}">${esc(C.email)}</a>` : campo('', 'e-mail para pedidos de privacidade')}.</p>
   <h2>Contato</h2>

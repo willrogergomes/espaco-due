@@ -22,6 +22,8 @@
   "whatsappMensagem": "Olá! Vim pelo site e gostaria de saber sobre as aulas de Pilates.",
   "email": "",
   "instagram": "",
+  "_instagramFeed": "Endereço do Worker que entrega as últimas fotos e vídeos do Instagram (veja LEIA-ME). Deixe vazio para tirar a seção do site.",
+  "instagramFeed": "https://espaco-due-notificacoes.willrogergomes.workers.dev/instagram",
   "horarios": [
     { "dias": "Segunda a sexta", "horas": "" },
     { "dias": "Sábado", "horas": "" }

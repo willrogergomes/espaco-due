@@ -166,3 +166,15 @@ a.cartao:hover, a.prof:hover { transform: translateY(-3px); }
   background: #25D366; color: #fff; display: flex; align-items: center; justify-content: center; box-shadow: 0 8px 24px rgba(0,0,0,.25);
 }
 .zap-flutuante svg { width: 30px; height: 30px; }
+
+/* Instagram (fotos carregadas do próprio Instagram, sem ocupar espaço no site) */
+.insta-grade { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 28px; }
+.insta-grade:empty { display: none; }
+.insta-item { position: relative; display: block; aspect-ratio: 1; border-radius: 12px; overflow: hidden; background: var(--gray-200); }
+.insta-item img { width: 100%; height: 100%; object-fit: cover; display: block; transition: transform .25s; }
+.insta-item:hover img, .insta-item:focus-visible img { transform: scale(1.04); }
+.insta-item.video::after {
+  content: ""; position: absolute; top: 10px; right: 10px; width: 22px; height: 22px;
+  background: #fff; clip-path: polygon(25% 15%, 85% 50%, 25% 85%);
+}
+@media (max-width: 700px) { .insta-grade { grid-template-columns: repeat(2, 1fr); gap: 8px; } .insta-item:nth-child(n+7) { display: none; } }
