@@ -153,8 +153,7 @@ Decisões (fáceis de mudar):
 - Uma reserva regular removida por fim de matrícula é apagada, sem virar "cancelada".
 
 Em aberto:
-- **Convivência com o app atual:** hoje o aluno entra sozinho nas turmas (`turmas` e `inscricoes`). Na regra nova, quem matricula é o professor ou o Admin. Quando as telas novas ficarem prontas, migramos as inscrições atuais para `classes` e `enrollments` (um script), ou o novo modelo começa do zero?
-- **Uma turma do app atual tem vários dias** (`dias: [1, 3]`); no modelo novo cada turma tem um dia (`dayOfWeek`). Na migração, uma turma de segunda e quarta viraria duas turmas.
+- ~~Migração do app atual~~ **Decidido (04/12/2026): começar do zero.** Hoje só há um aluno de teste; as coleções antigas `turmas` e `inscricoes` serão aposentadas quando as telas novas entrarem, sem migração.
 - **Cancelar uma aula pontual** (professor doente) com crédito automático para os alunos.
 - **Fila de espera** para aulas lotadas.
 - **Lembretes:** o lembrete atual usa `turmas`; quando a agenda nova entrar em uso, ele passa a usar `class_sessions` e `bookings`.
