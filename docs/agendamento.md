@@ -1,6 +1,6 @@
 # Agendamento de Pilates · arquitetura no Firebase
 
-Primeiro passo do sistema de agendamento: dados, permissões e regras de negócio, no mesmo Firebase do app atual (projeto `app-due`, plano Spark). Ainda não há telas novas; o app de hoje continua funcionando como está.
+Sistema de agendamento: dados, permissões, regras de negócio e telas, no mesmo Firebase do app (projeto `app-due`, plano Spark). As telas estão em `app/agenda.js`; o fluxo antigo de turmas e inscrições foi aposentado.
 
 ## 1. Visão geral
 
@@ -98,7 +98,7 @@ Roda no cron diário e depois de cada mudança em matrícula, turma ou feriado. 
 
 **Fuso:** "hoje" e "mês corrente" seguem `America/Sao_Paulo`. Os horários das aulas usam UTC-3 fixo, porque o Brasil não tem horário de verão desde 2019.
 
-## 5. Telas sugeridas
+## 5. Telas (implementadas em `app/agenda.js`)
 
 **Aluno** (celular)
 1. **Início:** próxima aula com o botão Cancelar e o prazo visível ("pode cancelar até 07:00"), e o saldo do mês ("1 crédito · vale até 31/12").
@@ -135,6 +135,8 @@ worker/src/index.js          + rota /api e cron diário da agenda
 worker/wrangler.toml         + cron "15 3 * * *" e API_ORIGINS
 testes/                      testes no emulador (regras, agenda, concorrência, token)
 .github/workflows/testes.yml roda os testes em cada PR
+worker/src/lembretes.js      lembretes de aula pela agenda (class_sessions + bookings)
+app/agenda.js                telas do Aluno, Professor e Admin
 ```
 
 **Testar:** `cd testes && npm ci && npm test`. Precisa de Java 11+; o emulador do Firestore sobe sozinho.
@@ -153,7 +155,7 @@ Decisões (fáceis de mudar):
 - Uma reserva regular removida por fim de matrícula é apagada, sem virar "cancelada".
 
 Em aberto:
-- ~~Migração do app atual~~ **Decidido (04/12/2026): começar do zero.** Hoje só há um aluno de teste; as coleções antigas `turmas` e `inscricoes` serão aposentadas quando as telas novas entrarem, sem migração.
+- ~~Migração do app atual~~ **Decidido (04/12/2026): começar do zero.** As coleções antigas `turmas` e `inscricoes` foram aposentadas com as telas novas (só o Admin lê e apaga), sem migração.
 - **Cancelar uma aula pontual** (professor doente) com crédito automático para os alunos.
 - **Fila de espera** para aulas lotadas.
-- **Lembretes:** o lembrete atual usa `turmas`; quando a agenda nova entrar em uso, ele passa a usar `class_sessions` e `bookings`.
+- ~~Lembretes~~ **Feito:** o lembrete usa `class_sessions` e `bookings` (`worker/src/lembretes.js`).

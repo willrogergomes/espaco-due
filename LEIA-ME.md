@@ -2,9 +2,11 @@
 
 Site institucional (otimizado para o Google) e app web instalável (PWA) para alunos, professores e administração do Espaço Due.
 
-- **Alunos:** criam conta, escolhem uma turma com vaga, se inscrevem (ou saem) e veem a próxima aula. Recebem um lembrete antes de cada aula e as novidades do mural.
-- **Professores:** veem as próprias turmas e a lista de alunos, e publicam no mural.
-- **Administração:** cria e edita turmas (dias, horário, duração, vagas, professor), fecha uma turma para novos alunos, encerra, reabre ou exclui turmas, remove alunos, publica no mural e define o papel de cada pessoa.
+- **Alunos:** veem a próxima aula e o prazo para cancelar (até 3h antes), cancelam ganhando crédito de reposição (até 2 por mês), repõem aulas do mês numa vitrine com filtros e consultam o histórico. Recebem um lembrete antes de cada aula e as novidades do mural.
+- **Professores:** veem as aulas do dia, fazem a chamada (Presente ou Falta em um toque), vinculam e desligam alunos fixos das suas turmas, consultam a agenda da semana e do mês e publicam no mural.
+- **Administração** (painel pensado para o computador): ocupação da semana, aulas lotadas, chamadas pendentes e créditos a vencer; agenda geral com filtro por professor; criar, editar e desativar turmas; ligar papéis (Admin, Professor, Aluno) e ativar ou inativar contas; ficha do aluno; feriados; relatórios mensais com CSV.
+
+As regras da agenda (prazos, créditos, lotação) estão em [docs/agendamento.md](docs/agendamento.md). O app só lê a agenda; toda ação passa pela API do Worker (`apiUrl` no `app/config.js`).
 
 Tudo roda no plano gratuito:
 
@@ -135,7 +137,7 @@ Para ver o site no seu computador antes de publicar: `npx.cmd wrangler dev` e ab
 ## Notificações: como funcionam
 
 - Cada pessoa ativa as notificações no app (Início ou Perfil). O aparelho fica registrado na coleção `tokens`.
-- **Lembrete de aula:** a cada 5 minutos o Worker verifica as turmas ativas. Quando falta até `REMINDER_MINUTES` (padrão 60) para uma aula, ele envia **um** lembrete para os alunos inscritos e para o professor. O registro fica em `lembretes` para não repetir.
+- **Lembrete de aula:** a cada 5 minutos o Worker procura as aulas da agenda (`class_sessions`) que começam nos próximos `REMINDER_MINUTES` (padrão 60) e envia **um** lembrete para os alunos com reserva confirmada e para o professor. O registro fica em `lembretes` para não repetir.
 - **Mural:** ao publicar com "Enviar notificação para todos", a notícia entra como `pendente` e sai em até 5 minutos.
 - O fuso é o de Brasília (UTC-3). Se mudar, ajuste `TZ_OFFSET_MINUTES`.
 
@@ -144,7 +146,7 @@ No iPhone (iOS 16.4 ou mais novo), as notificações **só funcionam com o app i
 
 ### Limites do plano gratuito
 - O Worker gratuito faz até 50 chamadas externas por execução. Cada notificação é uma chamada, então uma notícia para muitos aparelhos é enviada em partes, a cada 5 minutos (cerca de 40 por vez). Para um estúdio, isso dá conta tranquilamente.
-- Firestore gratuito: 50 mil leituras por dia. O Worker lê as turmas a cada 5 minutos (cerca de 288 vezes por dia × número de turmas), bem abaixo do limite.
+- Firestore gratuito: 50 mil leituras por dia. O Worker consulta só as aulas da próxima hora a cada 5 minutos, bem abaixo do limite.
 
 ---
 
@@ -177,16 +179,15 @@ Enquanto não houver token, a seção fica escondida (ou mostra só o botão "Si
 
 | Coleção | O que guarda |
 |---|---|
-| `users/{uid}` | nome, e-mail, telefone, `role` (`aluno`, `professor`, `admin`) |
-| `turmas/{id}` | nome, `dias` (0=dom … 6=sáb), `horario`, `duracaoMin`, `capacidade`, `inscritos`, `status` (`aberta`, `fechada`, `encerrada`), professor |
-| `inscricoes/{turmaId}_{uid}` | quem está em qual turma |
+| `users/{uid}` | nome, e-mail, telefone, papéis `isAdmin`/`isTeacher`/`isStudent` (o `role` antigo ainda vale), `active` |
+| `turmas`, `inscricoes` | fluxo antigo, aposentado: ninguém se inscreve mais; só o Admin lê e apaga |
 | `noticias/{id}` | título, texto, autor, `pushStatus` |
 | `tokens/{token}` | aparelhos com notificação ativada |
-| `lembretes/{turmaId}_{data}` | lembretes já enviados (só o Worker usa) |
+| `lembretes/aula_{sessionId}` | lembretes já enviados (só o Worker usa) |
 | `sistema/instagram` | token e últimas publicações do Instagram (só o Worker usa; nenhuma regra libera acesso pelo app) |
 | `classes`, `enrollments`, `holidays`, `class_sessions`, `bookings`, `makeup_credits` | agenda nova (turmas fixas, aulas datadas, reservas e créditos de reposição). O app só lê; quem escreve é a API do Worker. Veja [docs/agendamento.md](docs/agendamento.md) |
 
-As regras de segurança garantem que um aluno só se inscreve se houver vaga e a turma estiver aberta, não muda o próprio papel, não vê dados de outros alunos e não publica no mural. CPF, data de nascimento e endereço ficam em `users/{uid}/privado/dados`: só a própria pessoa e a administração leem (professores não), e só a própria pessoa edita. A foto de perfil é reduzida no celular para 160×160 px (cerca de 10 KB) e fica no campo `foto` de `users/{uid}`, sem usar o Firebase Storage (que exige o plano pago). Por isso só quem já lê esse documento vê a foto: a própria pessoa, professores e administração. A administração pode remover uma foto em Pessoas › Dados. Sempre que `firestore.rules` muda na `main`, o GitHub Actions publica as regras no Firebase sozinho (veja "Regras do Firestore" abaixo de "Publicar automaticamente").
+As regras de segurança garantem que um aluno não muda o próprio papel, não escreve na agenda (só a API do Worker escreve), não vê dados de outros alunos e não publica no mural. CPF, data de nascimento e endereço ficam em `users/{uid}/privado/dados`: só a própria pessoa e a administração leem (professores não), e só a própria pessoa edita. A foto de perfil é reduzida no celular para 160×160 px (cerca de 10 KB) e fica no campo `foto` de `users/{uid}`, sem usar o Firebase Storage (que exige o plano pago). Por isso só quem já lê esse documento vê a foto: a própria pessoa, professores e administração. A administração pode remover uma foto na ficha da pessoa (Pessoas › nome › Dados pessoais). Sempre que `firestore.rules` muda na `main`, o GitHub Actions publica as regras no Firebase sozinho (veja "Regras do Firestore" abaixo de "Publicar automaticamente").
 
 ## Testar no computador (opcional)
 

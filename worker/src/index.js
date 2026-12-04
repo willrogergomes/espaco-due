@@ -1,6 +1,6 @@
 // Cloudflare Worker do Espaço Due
 // Roda a cada 5 minutos (Cron) e:
-//   1) envia lembretes de aula X minutos antes do início;
+//   1) envia lembretes de aula X minutos antes do início (aulas da agenda: class_sessions + bookings);
 //   2) envia push das notícias do mural marcadas como "pendente";
 //   3) uma vez por hora, atualiza o feed do Instagram (se houver token) e renova o token.
 // Também responde em /instagram com o feed em JSON para o site (as fotos continuam no Instagram)
@@ -11,6 +11,7 @@
 // O Worker conta as chamadas e, se a fila for grande, continua na próxima execução.
 
 import { Firebase, Orcamento } from './firebase.js';
+import { lembretesDeAula } from './lembretes.js';
 import { tratarApi } from './api.js';
 import { rotinaDiaria } from './agenda.js';
 
@@ -53,52 +54,6 @@ async function executar(env, { forcarInstagram = false } = {}) {
   rel.subrequisicoes = orc.usado;
   console.log(JSON.stringify(rel));
   return rel;
-}
-
-// ------------------------------------------------------------ lembretes
-async function lembretesDeAula(env, fb, rel) {
-  const antecedencia = Number(env.REMINDER_MINUTES || 60);
-  const offsetMin = Number(env.TZ_OFFSET_MINUTES ?? -180); // Brasília = UTC-3
-  const agoraLocal = new Date(Date.now() + offsetMin * 60000); // usar getUTC* como hora local
-
-  const turmas = await fb.query('turmas', { campo: 'status', op: 'IN', valor: ['aberta', 'fechada'] });
-  for (const t of turmas) {
-    if (!Array.isArray(t.dias) || !t.horario) continue;
-    const [hh, mm] = String(t.horario).split(':').map(Number);
-    for (let d = 0; d <= 1; d++) {
-      const inicio = new Date(Date.UTC(agoraLocal.getUTCFullYear(), agoraLocal.getUTCMonth(), agoraLocal.getUTCDate() + d, hh, mm));
-      if (!t.dias.includes(inicio.getUTCDay())) continue;
-      const faltam = (inicio - agoraLocal) / 60000;
-      if (faltam <= 0 || faltam > antecedencia) continue;
-
-      // Estimativa de custo: reserva(1) + inscrições(1) + tokens(1) + envios
-      const inscritos = Number(t.inscritos || 0) + 1; // + professor(a)
-      if (!fb.orc.tem(3 + inscritos)) return; // tenta de novo na próxima execução
-
-      const chave = `${t._id}_${inicio.toISOString().slice(0, 10)}`;
-      const reservado = await fb.criarSeNaoExiste('lembretes', chave, { turmaId: t._id, enviadoEm: new Date() });
-      if (!reservado) continue; // já enviado
-
-      const insc = await fb.query('inscricoes', { campo: 'turmaId', op: 'EQUAL', valor: t._id });
-      const uids = insc.map((i) => i.uid);
-      const alunos = new Set(uids);
-      if (t.professorId) uids.push(t.professorId);
-      if (!uids.length) continue;
-      const tokens = await fb.tokensDe(uids);
-      const min = Math.round(faltam);
-      for (const tk of tokens) {
-        const ehAluno = alunos.has(tk.uid);
-        await fb.enviar(tk._id, {
-          title: ehAluno ? 'Sua aula está chegando ⏰' : `Aula de ${t.nome} em breve`,
-          body: ehAluno
-            ? `${t.nome} começa às ${t.horario} (em ${min} min). Até já!`
-            : `Começa às ${t.horario}. ${t.inscritos || 0} aluno(s) inscrito(s).`,
-          link: `/#/turma/${t._id}`,
-        }, rel);
-      }
-      rel.lembretes++;
-    }
-  }
 }
 
 // --------------------------------------------------------------- mural

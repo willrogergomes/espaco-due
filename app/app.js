@@ -1,4 +1,6 @@
 // Espaço Due — PWA (HTML + JS puro, sem etapa de build)
+// As telas do agendamento (aluno, professor e admin) ficam em agenda.js.
+import { criarAgenda, papeis, papelTexto } from './agenda.js';
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0';
 const { initializeApp } = await import(`${FB}/firebase-app.js`);
 const {
@@ -7,7 +9,7 @@ const {
 } = await import(`${FB}/firebase-auth.js`);
 const {
   getFirestore, connectFirestoreEmulator, doc, getDoc, setDoc, updateDoc, deleteDoc, addDoc,
-  collection, query, where, orderBy, limit, getDocs, onSnapshot, runTransaction, serverTimestamp, writeBatch, deleteField,
+  collection, query, where, orderBy, limit, getDocs, onSnapshot, serverTimestamp, writeBatch, deleteField,
 } = await import(`${FB}/firebase-firestore.js`);
 
 const CFG = self.APP_CONFIG || {};
@@ -16,8 +18,6 @@ const app$ = document.getElementById('app');
 // ------------------------------------------------------------------ utils
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 const DIAS_LONGOS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sábado'];
-const PAPEIS = { aluno: 'Aluno(a)', professor: 'Professor(a)', admin: 'Administração' };
-const STATUS = { aberta: 'Inscrições abertas', fechada: 'Fechada p/ novos', encerrada: 'Encerrada' };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const initials = (n) => (n || '?').trim().split(/\s+/).slice(0, 2).map((p) => p[0]).join('').toUpperCase();
@@ -192,36 +192,12 @@ const icon = {
   users: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c1-3.5 3.5-5 6.5-5s5.5 1.5 6.5 5"/><circle cx="17" cy="9" r="2.5"/><path d="M17 14c2.3 0 4 1.3 4.6 4"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>',
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
+  mais: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
+  repor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>',
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
 };
 
 // ---------------------------------------------------------- horários
-function diasTexto(dias = []) {
-  return [...dias].sort().map((d) => DIAS[d]).join(', ') || '—';
-}
-/** Próxima ocorrência (Date) de uma turma a partir de agora, no fuso do aparelho. */
-function proximaAula(t, from = new Date()) {
-  if (!t?.dias?.length || !t.horario) return null;
-  const [hh, mm] = t.horario.split(':').map(Number);
-  const dur = Number(t.duracaoMin) || 50;
-  for (let i = 0; i < 8; i++) {
-    const d = new Date(from);
-    d.setDate(d.getDate() + i);
-    d.setHours(hh, mm, 0, 0);
-    if (t.dias.includes(d.getDay()) && d.getTime() + dur * 60000 > from.getTime()) return d;
-  }
-  return null;
-}
-function quandoTexto(d) {
-  if (!d) return '';
-  const hoje = new Date(); hoje.setHours(0, 0, 0, 0);
-  const alvo = new Date(d); alvo.setHours(0, 0, 0, 0);
-  const diff = Math.round((alvo - hoje) / 86400000);
-  const hora = d.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
-  if (diff === 0) return `Hoje, ${hora}`;
-  if (diff === 1) return `Amanhã, ${hora}`;
-  return `${DIAS_LONGOS[d.getDay()]}, ${d.toLocaleDateString('pt-BR', { day: '2-digit', month: '2-digit' })} às ${hora}`;
-}
 function dataTexto(ts) {
   const d = ts?.toDate ? ts.toDate() : null;
   if (!d) return 'agora';
@@ -267,8 +243,9 @@ const isStandalone = matchMedia('(display-mode: standalone)').matches || navigat
 // ---------------------------------------------------------------- estado
 const S = { user: null, perfil: null, unsubs: [] };
 let nomePendente = ''; // nome digitado no cadastro, usado ao criar o perfil
-const isAdmin = () => S.perfil?.role === 'admin';
-const isProf = () => S.perfil?.role === 'professor';
+// Papéis: flags acumuláveis (isAdmin/isTeacher/isStudent) ou o campo "role" antigo.
+const isAdmin = () => papeis(S.perfil).admin;
+const isProf = () => papeis(S.perfil).prof;
 const isStaff = () => isAdmin() || isProf();
 
 function limparListeners() { S.unsubs.forEach((u) => u()); S.unsubs = []; }
@@ -286,12 +263,14 @@ onAuthStateChanged(auth, async (user) => {
         nome: nomePendente || user.displayName || (user.email || '').split('@')[0],
         email: user.email || '',
         role: 'aluno',
+        isStudent: true,
         criadoEm: serverTimestamp(),
       };
       await setDoc(ref, novo);
       snap = await getDoc(ref);
     }
     S.perfil = { id: user.uid, ...snap.data() };
+    if (!papeis(S.perfil).ativo) return renderInativo();
     if (!location.hash || location.hash === '#/') location.hash = '#/inicio';
     route();
     escutarPushEmPrimeiroPlano();
@@ -356,19 +335,41 @@ function renderLogin(modo = 'entrar') {
   });
 }
 
+function renderInativo() {
+  app$.innerHTML = `
+    <div class="login">
+      <img class="logo" src="/app/img/logo-dark.png" alt="Espaço Due">
+      <div class="panel" style="text-align:center">
+        <h2>Conta inativa</h2>
+        <p style="color:#cfd6d6">Sua conta está inativa no momento. Fale com o estúdio para reativar.</p>
+        <button class="btn block" id="sairConta">Sair</button>
+      </div>
+    </div>`;
+  $('#sairConta').addEventListener('click', () => signOut(auth));
+}
+
 // ---------------------------------------------------------------- shell
+// O menu muda com o papel: Admin vê a gestão; professor, o dia e a chamada; aluno, as aulas.
+function menu() {
+  if (isAdmin()) {
+    return [['inicio', 'Painel', icon.home], ['agenda', 'Agenda', icon.cal], ['turmas', 'Turmas', icon.turmas],
+      ['usuarios', 'Pessoas', icon.users], ['mais', 'Mais', icon.mais]];
+  }
+  if (isProf()) {
+    return [['inicio', 'Hoje', icon.home], ['agenda', 'Agenda', icon.cal], ['turmas', 'Turmas', icon.turmas],
+      ['mural', 'Mural', icon.mural], ['perfil', 'Perfil', icon.perfil]];
+  }
+  return [['inicio', 'Início', icon.home], ['aulas', 'Aulas', icon.cal], ['repor', 'Repor', icon.repor],
+    ['mural', 'Mural', icon.mural], ['perfil', 'Perfil', icon.perfil]];
+}
 function shell(rota, conteudo) {
-  const nav = [
-    ['inicio', 'Início', icon.home],
-    ['turmas', 'Turmas', icon.turmas],
-    ['mural', 'Mural', icon.mural],
-    ...(isAdmin() ? [['usuarios', 'Pessoas', icon.users]] : []),
-    ['perfil', 'Perfil', icon.perfil],
-  ];
+  const nav = menu();
+  // Telas fora do menu (ex.: Mural e Perfil do Admin) acendem o item "Mais".
+  if (!nav.some(([k]) => k === rota) && nav.some(([k]) => k === 'mais')) rota = 'mais';
   app$.innerHTML = `
     <header class="topbar">
       <a href="#/inicio"><img src="/app/img/logo-dark.png" alt="Espaço Due"></a>
-      <a class="me" href="#/perfil"><div class="who"><b>${esc(S.perfil.nome)}</b><br>${esc(PAPEIS[S.perfil.role] || '')}</div>${avatarHTML(S.perfil.nome, S.perfil.foto)}</a>
+      <a class="me" href="#/perfil"><div class="who"><b>${esc(S.perfil.nome)}</b><br>${esc(papelTexto(S.perfil))}</div>${avatarHTML(S.perfil.nome, S.perfil.foto)}</a>
     </header>
     <main id="main">${conteudo}</main>
     <nav class="nav">
@@ -378,16 +379,16 @@ function shell(rota, conteudo) {
   return $('#main');
 }
 
+const agenda = criarAgenda({
+  db, auth, S, CFG, shell, toast, errMsg, esc, $, $$, avatarHTML, fotosDe, icon, dadosPessoaisHTML, privadoRef,
+  route: () => route(),
+});
+
 const routes = [
   [/^#\/inicio$/, viewInicio],
-  [/^#\/turmas$/, viewTurmas],
-  [/^#\/turmas\/encerradas$/, (m) => viewTurmas(m, true)],
-  [/^#\/turma\/nova$/, viewTurmaForm],
-  [/^#\/turma\/([\w-]+)\/editar$/, viewTurmaForm],
-  [/^#\/turma\/([\w-]+)$/, viewTurma],
   [/^#\/mural$/, viewMural],
   [/^#\/perfil$/, viewPerfil],
-  [/^#\/usuarios$/, viewUsuarios],
+  ...agenda.routes,
 ];
 
 function route() {
@@ -405,115 +406,28 @@ function route() {
 }
 addEventListener('hashchange', route);
 
-// ------------------------------------------------------------ dados
-async function carregarTurmas({ incluirEncerradas = false } = {}) {
-  const q = incluirEncerradas
-    ? query(collection(db, 'turmas'))
-    : query(collection(db, 'turmas'), where('status', 'in', ['aberta', 'fechada']));
-  const snap = await getDocs(q);
-  return snap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
-}
-async function minhasInscricoes() {
-  const snap = await getDocs(query(collection(db, 'inscricoes'), where('uid', '==', S.user.uid)));
-  return new Set(snap.docs.map((d) => d.data().turmaId));
-}
-
-function spotsHTML(t) {
-  const cap = Number(t.capacidade) || 0;
-  const ins = Number(t.inscritos) || 0;
-  const vagas = Math.max(0, cap - ins);
-  const pct = cap ? Math.min(100, Math.round((ins / cap) * 100)) : 0;
-  return `<div class="spots">
-    <div class="bar"><i class="${vagas === 0 ? 'full' : ''}" style="width:${pct}%"></i></div>
-    <div class="txt"><span>${ins} de ${cap} alunos</span><span>${vagas === 0 ? 'Sem vagas' : `${vagas} vaga${vagas > 1 ? 's' : ''}`}</span></div>
-  </div>`;
-}
-function statusBadge(t) {
-  const lotada = t.status === 'aberta' && (t.inscritos || 0) >= (t.capacidade || 0);
-  if (lotada) return '<span class="badge lotada">Lotada</span>';
-  return `<span class="badge ${t.status}">${STATUS[t.status] || t.status}</span>`;
-}
-function turmaMeta(t) {
-  return `<div class="meta">
-    <span>${icon.cal}${esc(diasTexto(t.dias))}</span>
-    <span>${icon.clock}${esc(t.horario || '--:--')} · ${esc(t.duracaoMin || 50)} min</span>
-    ${t.professorNome ? `<span>${icon.user}${esc(t.professorNome)}</span>` : ''}
-  </div>`;
-}
-
-async function inscrever(turmaId) {
-  const tRef = doc(db, 'turmas', turmaId);
-  const iRef = doc(db, 'inscricoes', `${turmaId}_${S.user.uid}`);
-  await runTransaction(db, async (tx) => {
-    const t = await tx.get(tRef);
-    const i = await tx.get(iRef);
-    if (!t.exists()) throw new Error('Turma não encontrada.');
-    if (i.exists()) throw new Error('Você já está nesta turma.');
-    const d = t.data();
-    if (d.status !== 'aberta') throw new Error('Esta turma não está aceitando novos alunos.');
-    if ((d.inscritos || 0) >= d.capacidade) throw new Error('Turma lotada.');
-    tx.update(tRef, { inscritos: (d.inscritos || 0) + 1 });
-    tx.set(iRef, { turmaId, uid: S.user.uid, nome: S.perfil.nome, email: S.perfil.email || '', criadoEm: serverTimestamp() });
-  });
-}
-async function desinscrever(turmaId, uid = S.user.uid) {
-  const tRef = doc(db, 'turmas', turmaId);
-  const iRef = doc(db, 'inscricoes', `${turmaId}_${uid}`);
-  await runTransaction(db, async (tx) => {
-    const t = await tx.get(tRef);
-    const i = await tx.get(iRef);
-    if (!i.exists()) return;
-    tx.update(tRef, { inscritos: Math.max(0, (t.data().inscritos || 0) - 1) });
-    tx.delete(iRef);
-  });
-}
-
 // ---------------------------------------------------------------- início
 async function viewInicio() {
   const main = shell('inicio', '<div class="empty">Carregando…</div>');
-  const [turmas, minhas, noticias] = await Promise.all([
-    carregarTurmas(),
-    isStaff() ? Promise.resolve(new Set()) : minhasInscricoes(),
+  const [r, noticias] = await Promise.all([
+    agenda.inicio(),
     getDocs(query(collection(db, 'noticias'), orderBy('criadoEm', 'desc'), limit(3))),
   ]);
-  let minhasTurmas;
-  if (isAdmin()) minhasTurmas = turmas;
-  else if (isProf()) minhasTurmas = turmas.filter((t) => t.professorId === S.user.uid);
-  else minhasTurmas = turmas.filter((t) => minhas.has(t.id));
-
-  const proximas = minhasTurmas
-    .map((t) => ({ t, d: proximaAula(t) }))
-    .filter((x) => x.d)
-    .sort((a, b) => a.d - b.d)
-    .slice(0, isAdmin() ? 6 : 4);
-
+  if (!main.isConnected) return; // a pessoa já mudou de tela
   const primeiroNome = (S.perfil.nome || '').split(' ')[0];
-  const tituloProx = isAdmin() ? 'Próximas aulas do estúdio' : isProf() ? 'Suas próximas aulas' : 'Suas próximas aulas';
-
   main.innerHTML = `
     <section class="card hero">
       <h1 style="font-size:1.4rem">Olá, ${esc(primeiroNome)}!</h1>
-      <p class="muted">${proximas[0] ? `Sua próxima aula: <b style="color:#fff">${esc(proximas[0].t.nome)}</b>, ${esc(quandoTexto(proximas[0].d).toLowerCase())}.` : isStaff() ? 'Bem-vindo(a) ao painel do Espaço Due.' : 'Escolha uma turma para começar.'}</p>
+      <p class="muted">${r.hero}</p>
     </section>
-
     ${avisoNotificacoesHTML()}
-
-    <section class="list">
-      <div class="page-head"><h2>${tituloProx}</h2><a href="#/turmas" class="small">Ver turmas</a></div>
-      ${proximas.length ? proximas.map(({ t, d }) => `
-        <a class="card" href="#/turma/${t.id}">
-          <div class="next-class">
-            <div class="when"><small>${DIAS[d.getDay()]}</small><b>${esc(t.horario)}</b></div>
-            <div><h3>${esc(t.nome)}</h3><p class="muted small">${esc(quandoTexto(d))}${t.professorNome ? ` · ${esc(t.professorNome)}` : ''}</p></div>
-          </div>
-        </a>`).join('') : `<div class="card empty">${isStaff() ? 'Nenhuma aula agendada.' : 'Você ainda não está em nenhuma turma.'}<br><br><a class="btn sm" href="#/turmas">${isStaff() ? 'Ver turmas' : 'Escolher turma'}</a></div>`}
-    </section>
-
+    ${r.html}
     <section class="list">
       <div class="page-head"><h2>Mural</h2><a href="#/mural" class="small">Ver tudo</a></div>
       ${noticias.docs.length ? noticias.docs.map((n) => noticiaHTML({ id: n.id, ...n.data() }, false)).join('') : '<div class="card empty">Nenhuma notícia ainda.</div>'}
     </section>`;
   ligarAvisoNotificacoes(main);
+  r.ligar?.(main);
 }
 
 // ------------------------------------------------------- notificações
@@ -606,203 +520,6 @@ async function escutarPushEmPrimeiroPlano() {
   } catch (e) { console.warn(e); }
 }
 
-// ---------------------------------------------------------------- turmas
-async function viewTurmas(_m, encerradas = false) {
-  const main = shell('turmas', '<div class="empty">Carregando…</div>');
-  const [todas, minhas] = await Promise.all([
-    carregarTurmas({ incluirEncerradas: isAdmin() && encerradas }),
-    isStaff() ? Promise.resolve(new Set()) : minhasInscricoes(),
-  ]);
-  const turmas = encerradas ? todas.filter((t) => t.status === 'encerrada') : todas.filter((t) => t.status !== 'encerrada');
-
-  let intro = '';
-  if (!isStaff()) intro = '<p class="muted">Escolha uma turma com vagas e toque em <b>Inscrever-se</b>.</p>';
-
-  const cards = turmas.map((t) => {
-    const inscrito = minhas.has(t.id);
-    const minhaTurma = isProf() && t.professorId === S.user.uid;
-    const podeInscrever = t.status === 'aberta' && (t.inscritos || 0) < t.capacidade;
-    let acao = '';
-    if (!isStaff()) {
-      if (inscrito) acao = `<div class="btn-row"><span class="badge dark">Você está nesta turma</span></div>`;
-      else if (podeInscrever) acao = `<button class="btn sm" data-inscrever="${t.id}">Inscrever-se</button>`;
-    }
-    return `<div class="card">
-      <a href="#/turma/${t.id}" style="text-decoration:none;color:inherit;display:flex;flex-direction:column;gap:10px">
-        <div class="card-head"><h3>${esc(t.nome)}</h3>${minhaTurma ? '<span class="badge dark">Sua turma</span>' : statusBadge(t)}</div>
-        ${turmaMeta(t)}
-        ${spotsHTML(t)}
-      </a>
-      ${acao}
-    </div>`;
-  }).join('');
-
-  main.innerHTML = `
-    <div class="page-head"><h1>Turmas</h1>${isAdmin() ? '<a class="btn sm" href="#/turma/nova">+ Nova turma</a>' : ''}</div>
-    ${isAdmin() ? `<div class="seg"><a href="#/turmas" class="${encerradas ? '' : 'on'}">Ativas</a><a href="#/turmas/encerradas" class="${encerradas ? 'on' : ''}">Encerradas</a></div>` : ''}
-    ${intro}
-    <div class="list">${cards || `<div class="card empty">${encerradas ? 'Nenhuma turma encerrada.' : isAdmin() ? 'Nenhuma turma ainda. Crie a primeira!' : 'Nenhuma turma disponível no momento.'}</div>`}</div>`;
-
-  $$('[data-inscrever]', main).forEach((b) => b.addEventListener('click', async () => {
-    b.disabled = true;
-    try { await inscrever(b.dataset.inscrever); toast('Inscrição feita! Até a aula 🙂'); route(); } catch (e) { toast(errMsg(e), true); b.disabled = false; }
-  }));
-}
-
-async function viewTurma(m) {
-  const id = m[1];
-  const main = shell('turmas', '<div class="empty">Carregando…</div>');
-  const snap = await getDoc(doc(db, 'turmas', id));
-  if (!snap.exists()) { main.innerHTML = '<div class="card empty">Turma não encontrada.</div>'; return; }
-  const t = { id, ...snap.data() };
-  const podeVerAlunos = isAdmin() || (isProf() && t.professorId === S.user.uid);
-
-  let alunos = [];
-  if (podeVerAlunos) {
-    const s = await getDocs(query(collection(db, 'inscricoes'), where('turmaId', '==', id)));
-    alunos = s.docs.map((d) => d.data()).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
-    const fotos = await fotosDe(alunos.map((a) => a.uid));
-    alunos.forEach((a) => { a.foto = fotos[a.uid]; });
-  }
-  let inscrito = false;
-  if (!isStaff()) inscrito = (await getDoc(doc(db, 'inscricoes', `${id}_${S.user.uid}`))).exists();
-  const prox = t.status !== 'encerrada' ? proximaAula(t) : null;
-
-  let acoesAluno = '';
-  if (!isStaff()) {
-    if (inscrito) acoesAluno = `<button class="btn danger block" id="sair">Sair desta turma</button>`;
-    else if (t.status === 'aberta' && (t.inscritos || 0) < t.capacidade) acoesAluno = `<button class="btn block" id="entrar">Inscrever-se nesta turma</button>`;
-    else acoesAluno = `<p class="muted small" style="text-align:center">${t.status === 'aberta' ? 'Turma lotada no momento.' : 'Esta turma não está aceitando novos alunos.'}</p>`;
-  }
-
-  let acoesAdmin = '';
-  if (isAdmin()) {
-    const b = [];
-    b.push(`<a class="btn sm ghost" href="#/turma/${id}/editar">Editar</a>`);
-    if (t.status === 'aberta') b.push('<button class="btn sm dark" data-status="fechada">Fechar p/ novos alunos</button>');
-    if (t.status === 'fechada' || t.status === 'encerrada') b.push('<button class="btn sm" data-status="aberta">Reabrir inscrições</button>');
-    if (t.status !== 'encerrada') b.push('<button class="btn sm danger" data-status="encerrada">Encerrar turma</button>');
-    else b.push('<button class="btn sm danger" id="excluir">Excluir turma</button>');
-    acoesAdmin = `<div class="card"><h3>Administração</h3><div class="btn-row">${b.join('')}</div>
-      <p class="muted small">"Fechar" mantém os alunos atuais e só impede novas inscrições. "Encerrar" finaliza a turma e para os lembretes.</p></div>`;
-  }
-
-  main.innerHTML = `
-    <button class="back" onclick="history.length > 1 ? history.back() : (location.hash='#/turmas')">‹ Voltar</button>
-    <section class="card">
-      <div class="card-head"><h1 style="font-size:1.35rem">${esc(t.nome)}</h1>${statusBadge(t)}</div>
-      ${turmaMeta(t)}
-      ${t.descricao ? `<p class="muted" style="white-space:pre-wrap">${esc(t.descricao)}</p>` : ''}
-      ${spotsHTML(t)}
-      ${prox ? `<p class="small"><b>Próxima aula:</b> ${esc(quandoTexto(prox))}</p>` : ''}
-      ${inscrito ? `<p class="small muted">Você recebe um lembrete ${esc(CFG.lembreteMinutos || 60)} min antes de cada aula (com as notificações ativadas).</p>` : ''}
-      ${acoesAluno}
-    </section>
-    ${acoesAdmin}
-    ${podeVerAlunos ? `<section class="card">
-      <div class="card-head"><h3>Alunos (${alunos.length})</h3></div>
-      <div class="people">${alunos.length ? alunos.map((a) => `
-        <div class="p"><div class="info">${avatarHTML(a.nome, a.foto)}<div><b>${esc(a.nome)}</b><small class="muted">${esc(a.email)}</small></div></div>
-        ${isAdmin() ? `<button class="btn sm danger" data-remover="${esc(a.uid)}" data-nome="${esc(a.nome)}">Remover</button>` : ''}</div>`).join('') : '<p class="muted small">Nenhum aluno inscrito ainda.</p>'}</div>
-    </section>` : ''}`;
-
-  $('#entrar', main)?.addEventListener('click', async (e) => {
-    e.target.disabled = true;
-    try { await inscrever(id); toast('Inscrição feita! Até a aula 🙂'); route(); } catch (err) { toast(errMsg(err), true); e.target.disabled = false; }
-  });
-  $('#sair', main)?.addEventListener('click', async (e) => {
-    if (!confirm(`Sair da turma ${t.nome}?`)) return;
-    e.target.disabled = true;
-    try { await desinscrever(id); toast('Você saiu da turma.'); route(); } catch (err) { toast(errMsg(err), true); e.target.disabled = false; }
-  });
-  $$('[data-status]', main).forEach((b) => b.addEventListener('click', async () => {
-    const novo = b.dataset.status;
-    if (novo === 'encerrada' && !confirm('Encerrar esta turma? Ela some da lista dos alunos e os lembretes param.')) return;
-    try { await updateDoc(doc(db, 'turmas', id), { status: novo }); toast('Turma atualizada.'); route(); } catch (err) { toast(errMsg(err), true); }
-  }));
-  $$('[data-remover]', main).forEach((b) => b.addEventListener('click', async () => {
-    if (!confirm(`Remover ${b.dataset.nome} desta turma?`)) return;
-    try { await desinscrever(id, b.dataset.remover); toast('Aluno removido.'); route(); } catch (err) { toast(errMsg(err), true); }
-  }));
-  $('#excluir', main)?.addEventListener('click', async () => {
-    if (!confirm('Excluir a turma definitivamente? Isso não pode ser desfeito.')) return;
-    try {
-      const s = await getDocs(query(collection(db, 'inscricoes'), where('turmaId', '==', id)));
-      const batch = writeBatch(db);
-      s.docs.forEach((d) => batch.delete(d.ref));
-      batch.delete(doc(db, 'turmas', id));
-      await batch.commit();
-      toast('Turma excluída.');
-      location.hash = '#/turmas/encerradas';
-    } catch (err) { toast(errMsg(err), true); }
-  });
-}
-
-async function viewTurmaForm(m) {
-  if (!isAdmin()) { location.hash = '#/turmas'; return; }
-  const id = m[1];
-  const main = shell('turmas', '<div class="empty">Carregando…</div>');
-  const [profsSnap, tSnap] = await Promise.all([
-    getDocs(query(collection(db, 'users'), where('role', 'in', ['professor', 'admin']))),
-    id ? getDoc(doc(db, 'turmas', id)) : Promise.resolve(null),
-  ]);
-  const t = tSnap?.exists() ? tSnap.data() : { nome: '', dias: [], horario: '07:00', duracaoMin: 50, capacidade: 6, descricao: '', professorId: '' };
-  const profs = profsSnap.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
-
-  main.innerHTML = `
-    <button class="back" onclick="history.back()">‹ Voltar</button>
-    <h1 style="font-size:1.4rem">${id ? 'Editar turma' : 'Nova turma'}</h1>
-    <form class="card" id="f">
-      <div class="field"><label for="nome">Nome da turma</label><input id="nome" required value="${esc(t.nome)}" placeholder="Ex.: Pilates Solo – manhã"></div>
-      <div class="field"><label>Dias da semana</label><div class="days">
-        ${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label><input type="checkbox" name="dia" value="${d}" ${t.dias?.includes(d) ? 'checked' : ''}>${DIAS[d]}</label>`).join('')}
-      </div></div>
-      <div class="row field">
-        <div><label for="horario">Horário</label><input id="horario" type="time" required value="${esc(t.horario)}"></div>
-        <div><label for="dur">Duração (min)</label><input id="dur" type="number" min="15" max="240" step="5" required value="${esc(t.duracaoMin)}"></div>
-      </div>
-      <div class="row field">
-        <div><label for="cap">Vagas (capacidade)</label><input id="cap" type="number" min="1" max="200" required value="${esc(t.capacidade)}"></div>
-        <div><label for="prof">Professor(a)</label><select id="prof">
-          <option value="">— a definir —</option>
-          ${profs.map((p) => `<option value="${p.id}" ${p.id === t.professorId ? 'selected' : ''}>${esc(p.nome)}</option>`).join('')}
-        </select></div>
-      </div>
-      <div class="field"><label for="desc">Descrição (opcional)</label><textarea id="desc" placeholder="Nível, local, o que levar…">${esc(t.descricao)}</textarea></div>
-      ${!profs.length ? '<p class="muted small">Dica: para aparecer aqui, a pessoa precisa criar conta no app e você muda o papel dela para Professor(a) em <a href="#/usuarios">Pessoas</a>.</p>' : ''}
-      <button class="btn block" type="submit">${id ? 'Salvar alterações' : 'Criar turma'}</button>
-    </form>`;
-
-  $('#f', main).addEventListener('submit', async (ev) => {
-    ev.preventDefault();
-    const dias = $$('input[name=dia]:checked', main).map((i) => Number(i.value));
-    if (!dias.length) return toast('Escolha pelo menos um dia da semana.', true);
-    const profId = $('#prof', main).value;
-    const dados = {
-      nome: $('#nome', main).value.trim(),
-      dias,
-      horario: $('#horario', main).value,
-      duracaoMin: Number($('#dur', main).value),
-      capacidade: Number($('#cap', main).value),
-      descricao: $('#desc', main).value.trim(),
-      professorId: profId,
-      professorNome: profs.find((p) => p.id === profId)?.nome || '',
-    };
-    if (id && dados.capacidade < (t.inscritos || 0)) return toast(`A turma já tem ${t.inscritos} alunos. A capacidade não pode ser menor.`, true);
-    try {
-      if (id) {
-        await updateDoc(doc(db, 'turmas', id), dados);
-        toast('Turma atualizada.');
-        location.hash = `#/turma/${id}`;
-      } else {
-        const ref = await addDoc(collection(db, 'turmas'), { ...dados, inscritos: 0, status: 'aberta', criadoEm: serverTimestamp() });
-        toast('Turma criada!');
-        location.hash = `#/turma/${ref.id}`;
-      }
-    } catch (e) { toast(errMsg(e), true); }
-  });
-}
-
 // ---------------------------------------------------------------- mural
 function noticiaHTML(n, comAcoes) {
   const podeApagar = comAcoes && (isAdmin() || n.autorId === S.user.uid);
@@ -877,7 +594,7 @@ async function viewPerfil() {
     <div class="page-head"><h1>Perfil</h1></div>
     <form class="card" id="f" novalidate>
       <div class="info" style="display:flex;gap:14px;align-items:center">${avatarHTML(S.perfil.nome, S.perfil.foto, 'width:72px;height:72px;font-size:1.5rem')}
-        <div><b>${esc(S.perfil.nome)}</b><br><span class="badge">${esc(PAPEIS[S.perfil.role] || S.perfil.role)}</span>
+        <div><b>${esc(S.perfil.nome)}</b><br><span class="badge">${esc(papelTexto(S.perfil))}</span>
           <div class="btn-row" style="margin-top:8px">
             <label class="btn sm ghost" for="fotoIn" id="fotoBtn">${S.perfil.foto ? 'Trocar foto' : 'Adicionar foto'}</label>
             ${S.perfil.foto ? '<button type="button" class="btn sm danger" id="fotoDel">Remover</button>' : ''}
@@ -1044,72 +761,4 @@ function dadosPessoaisHTML(u, p) {
     ${item('Nascimento', nascimentoTexto(p?.nascimento))}
     ${item('Endereço', endereco)}
   </dl>`;
-}
-
-async function viewUsuarios() {
-  if (!isAdmin()) { location.hash = '#/inicio'; return; }
-  const main = shell('usuarios', '<div class="empty">Carregando…</div>');
-  const s = await getDocs(collection(db, 'users'));
-  const users = s.docs.map((d) => ({ id: d.id, ...d.data() })).sort((a, b) => (a.nome || '').localeCompare(b.nome || '', 'pt-BR'));
-  const grupo = (r) => users.filter((u) => u.role === r);
-  const bloco = (r, titulo) => {
-    const lista = grupo(r);
-    return `<section class="card"><h3>${titulo} (${lista.length})</h3><div class="people">
-      ${lista.length ? lista.map((u) => `<div class="p">
-        <div class="info">${avatarHTML(u.nome, u.foto)}<div><b>${esc(u.nome)}</b><small class="muted">${esc(u.email)}${u.telefone ? ' · ' + esc(u.telefone) : ''}</small></div></div>
-        <div class="acoes">
-          <button type="button" class="btn sm ghost" data-dados="${u.id}" aria-expanded="false">Dados</button>
-          <select data-uid="${u.id}" ${u.id === S.user.uid ? 'disabled title="Você não pode mudar o próprio papel"' : ''}>
-            ${Object.entries(PAPEIS).map(([k, l]) => `<option value="${k}" ${u.role === k ? 'selected' : ''}>${l}</option>`).join('')}
-          </select>
-        </div>
-        <div class="dados" hidden></div></div>`).join('') : '<p class="muted small">Ninguém por aqui.</p>'}
-    </div></section>`;
-  };
-  main.innerHTML = `
-    <div class="page-head"><h1>Pessoas</h1></div>
-    <p class="muted small">Todo mundo cria a conta como aluno(a). Para liberar acesso de professor(a) ou administração, mude o papel aqui.</p>
-    <input id="busca" placeholder="Buscar por nome ou e-mail">
-    ${bloco('admin', 'Administração')}
-    ${bloco('professor', 'Professores')}
-    ${bloco('aluno', 'Alunos')}`;
-
-  $('#busca', main).addEventListener('input', (e) => {
-    const q = e.target.value.toLowerCase();
-    $$('.people .p', main).forEach((p) => { p.style.display = p.textContent.toLowerCase().includes(q) ? '' : 'none'; });
-  });
-  // Dados pessoais: só carregam quando a administração abre (menos leituras e menos exposição).
-  $$('button[data-dados]', main).forEach((btn) => btn.addEventListener('click', async () => {
-    const box = btn.closest('.p').querySelector('.dados');
-    const abrir = box.hidden;
-    box.hidden = !abrir;
-    btn.setAttribute('aria-expanded', String(abrir));
-    if (!abrir || box.dataset.ok) return;
-    const u = users.find((x) => x.id === btn.dataset.dados);
-    box.innerHTML = '<span class="muted small">Carregando…</span>';
-    try {
-      const ps = await getDoc(privadoRef(u.id));
-      box.innerHTML = dadosPessoaisHTML(u, ps.exists() ? ps.data() : null)
-        + (u.foto ? '<div class="btn-row" style="margin-top:10px"><button type="button" class="btn sm danger" data-tirar-foto>Remover foto</button></div>' : '');
-      box.dataset.ok = '1';
-      // Moderação: a administração pode tirar uma foto inadequada.
-      $('[data-tirar-foto]', box)?.addEventListener('click', async () => {
-        if (!confirm(`Remover a foto de ${u.nome}?`)) return;
-        try {
-          await updateDoc(doc(db, 'users', u.id), { foto: deleteField() });
-          fotosCache.set(u.id, '');
-          if (u.id === S.user.uid) delete S.perfil.foto;
-          toast('Foto removida.');
-          route();
-        } catch (e) { toast(errMsg(e), true); }
-      });
-    } catch (e) { box.innerHTML = `<span class="small" style="color:var(--danger)">${esc(errMsg(e))}</span>`; }
-  }));
-  $$('select[data-uid]', main).forEach((sel) => sel.addEventListener('change', async () => {
-    try {
-      await updateDoc(doc(db, 'users', sel.dataset.uid), { role: sel.value });
-      toast('Papel atualizado.');
-      route();
-    } catch (e) { toast(errMsg(e), true); }
-  }));
 }
