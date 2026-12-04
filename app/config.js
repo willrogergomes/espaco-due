@@ -17,6 +17,9 @@ self.APP_CONFIG = {
   // Configuração da Web > Certificados push da Web > "Par de chaves".
   vapidKey: "BH05VhM4vPzcfDuANuvY0dXBbsHUiJzkgOPQbI6hY46IPXc7mSHgOT8aLkWZHEmq6OIXcZuI485aESXzPy-akyA",
 
+  // API da agenda (Worker espaco-due-notificacoes): cancelar, repor, chamada, matrículas, turmas e feriados.
+  apiUrl: "https://espaco-due-notificacoes.willrogergomes.workers.dev/api",
+
   // Quantos minutos antes da aula o lembrete chega (só informativo no app;
   // o valor que vale é o REMINDER_MINUTES do Worker).
   lembreteMinutos: 60,

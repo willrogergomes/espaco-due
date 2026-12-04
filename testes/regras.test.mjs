@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, updateDoc, collection, query, where } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, collection, query, where } from 'firebase/firestore';
 
 let env;
 const db = (uid) => env.authenticatedContext(uid).firestore();
@@ -105,4 +105,26 @@ test('cadastro e perfil: aluno nasce aluno e não se promove', async () => {
   await assertFails(updateDoc(doc(db('s1'), 'users/s1'), { isAdmin: true }));
   await assertFails(updateDoc(doc(db('s1'), 'users/s1'), { isTeacher: true }));
   await assertSucceeds(updateDoc(doc(db('s1'), 'users/s1'), { nome: 'Aluno Um' }));
+});
+
+test('turmas antigas aposentadas: ninguém se inscreve; só o Admin lê e apaga', async () => {
+  await env.withSecurityRulesDisabled(async (ctx) => {
+    await setDoc(doc(ctx.firestore(), 'turmas/t1'), { nome: 'Antiga', capacidade: 5, inscritos: 0, status: 'aberta' });
+    await setDoc(doc(ctx.firestore(), 'inscricoes/t1_s2'), { turmaId: 't1', uid: 's2' });
+  });
+  await assertFails(getDoc(doc(db('s1'), 'turmas/t1')));
+  await assertFails(updateDoc(doc(db('s1'), 'turmas/t1'), { inscritos: 1 }));
+  await assertFails(setDoc(doc(db('s1'), 'inscricoes/t1_s1'), { turmaId: 't1', uid: 's1' }));
+  await assertFails(getDoc(doc(db('s2'), 'inscricoes/t1_s2')));
+  await assertFails(getDoc(doc(db('leo'), 'turmas/t1')));   // professor (role antigo)
+  await assertSucceeds(getDoc(doc(db('chefe'), 'turmas/t1')));
+  await assertFails(updateDoc(doc(db('chefe'), 'turmas/t1'), { status: 'fechada' }));
+  await assertSucceeds(deleteDoc(doc(db('chefe'), 'inscricoes/t1_s2')));
+});
+
+test('Pessoas: Admin liga e desliga papéis (flags) e inativa contas', async () => {
+  await assertSucceeds(updateDoc(doc(db('chefe'), 'users/leo'), { isAdmin: false, isTeacher: true, isStudent: true, role: deleteField() }));
+  await assertSucceeds(updateDoc(doc(db('chefe'), 'users/s2'), { active: false }));
+  await assertFails(updateDoc(doc(db('s1'), 'users/s1'), { active: false }));
+  await assertFails(updateDoc(doc(db('leo'), 'users/s1'), { isStudent: false })); // professor não muda papéis
 });
