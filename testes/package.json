@@ -1,0 +1,14 @@
+{
+  "name": "espaco-due-testes",
+  "private": true,
+  "type": "module",
+  "description": "Testes das regras do Firestore e da agenda (Worker) no emulador do Firebase. Precisa de Java.",
+  "scripts": {
+    "test": "firebase emulators:exec --only firestore --project demo-espaco-due --config ../firebase.json \"node --test --test-concurrency=1\""
+  },
+  "devDependencies": {
+    "@firebase/rules-unit-testing": "^4.0.1",
+    "firebase": "^11.0.0",
+    "firebase-tools": "^14.0.0"
+  }
+}

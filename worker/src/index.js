@@ -3,14 +3,28 @@
 //   1) envia lembretes de aula X minutos antes do início;
 //   2) envia push das notícias do mural marcadas como "pendente";
 //   3) uma vez por hora, atualiza o feed do Instagram (se houver token) e renova o token.
-// Também responde em /instagram com o feed em JSON para o site (as fotos continuam no Instagram).
+// Também responde em /instagram com o feed em JSON para o site (as fotos continuam no Instagram)
+// e em /api/* com a API de agendamento (api.js); uma vez por dia roda a rotina da agenda.
 // Usa a conta de serviço do Firebase para falar com o Firestore (REST) e o FCM HTTP v1.
 //
 // Limite do plano gratuito do Cloudflare: 50 subrequisições por execução.
 // O Worker conta as chamadas e, se a fila for grande, continua na próxima execução.
 
+import { Firebase, Orcamento } from './firebase.js';
+import { tratarApi } from './api.js';
+import { rotinaDiaria } from './agenda.js';
+
+// Cron diário da agenda (00:15 em Brasília): feriados, expiração de créditos e 60 dias de aulas.
+const CRON_AGENDA = '15 3 * * *';
+
 export default {
-  async scheduled(_event, env, ctx) {
+  async scheduled(event, env, ctx) {
+    if (event.cron === CRON_AGENDA) {
+      const fb = new Firebase(env, new Orcamento(Number(env.SUBREQUEST_BUDGET || 45)));
+      ctx.waitUntil(rotinaDiaria(fb).then((r) => console.log('agenda', JSON.stringify(r)))
+        .catch((e) => console.error('erro na rotina da agenda', e.stack || e)));
+      return;
+    }
     ctx.waitUntil(executar(env).catch((e) => console.error('erro na execução', e.stack || e)));
   },
   async fetch(req, env) {
@@ -21,20 +35,10 @@ export default {
       return Response.json(r);
     }
     if (url.pathname === '/instagram') return feedInstagram(req, env);
+    if (url.pathname.startsWith('/api/')) return tratarApi(req, env);
     return new Response('Espaço Due worker ok');
   },
 };
-
-// ------------------------------------------------------------ orçamento
-class Orcamento {
-  constructor(max) { this.max = max; this.usado = 0; }
-  tem(n = 1) { return this.usado + n <= this.max; }
-  async fetch(url, init) {
-    if (!this.tem()) throw new Error('SEM_ORCAMENTO');
-    this.usado++;
-    return fetch(url, init);
-  }
-}
 
 async function executar(env, { forcarInstagram = false } = {}) {
   const orc = new Orcamento(Number(env.SUBREQUEST_BUDGET || 45));
@@ -217,164 +221,3 @@ async function sha256(texto) {
   return [...new Uint8Array(h)].map((b) => b.toString(16).padStart(2, '0')).join('');
 }
 
-// ------------------------------------------------------------ Firebase
-class Firebase {
-  constructor(env, orc) {
-    this.env = env;
-    this.orc = orc;
-    this.projeto = env.FIREBASE_PROJECT_ID;
-    this.base = `https://firestore.googleapis.com/v1/projects/${this.projeto}/databases/(default)/documents`;
-  }
-
-  async token() {
-    if (Firebase._tok && Firebase._tok.exp > Date.now() + 60000) return Firebase._tok.valor;
-    const agora = Math.floor(Date.now() / 1000);
-    const jwt = await assinarJWT({
-      iss: this.env.FIREBASE_CLIENT_EMAIL,
-      scope: 'https://www.googleapis.com/auth/datastore https://www.googleapis.com/auth/firebase.messaging',
-      aud: 'https://oauth2.googleapis.com/token',
-      iat: agora,
-      exp: agora + 3600,
-    }, this.env.FIREBASE_PRIVATE_KEY);
-    const r = await this.orc.fetch('https://oauth2.googleapis.com/token', {
-      method: 'POST',
-      headers: { 'content-type': 'application/x-www-form-urlencoded' },
-      body: `grant_type=${encodeURIComponent('urn:ietf:params:oauth:grant-type:jwt-bearer')}&assertion=${jwt}`,
-    });
-    const j = await r.json();
-    if (!j.access_token) throw new Error('Falha ao obter token Google: ' + JSON.stringify(j));
-    Firebase._tok = { valor: j.access_token, exp: Date.now() + (j.expires_in || 3600) * 1000 };
-    return j.access_token;
-  }
-
-  async req(url, init = {}) {
-    const tok = await this.token();
-    const r = await this.orc.fetch(url, { ...init, headers: { authorization: `Bearer ${tok}`, 'content-type': 'application/json', ...(init.headers || {}) } });
-    return r;
-  }
-
-  async runQuery(structuredQuery) {
-    const r = await this.req(`${this.base}:runQuery`, { method: 'POST', body: JSON.stringify({ structuredQuery }) });
-    if (!r.ok) throw new Error(`runQuery ${r.status}: ${await r.text()}`);
-    const linhas = await r.json();
-    return linhas.filter((l) => l.document).map((l) => docParaObj(l.document));
-  }
-
-  query(colecao, { campo, op, valor }) {
-    return this.runQuery({
-      from: [{ collectionId: colecao }],
-      where: { fieldFilter: { field: { fieldPath: campo }, op, value: paraValor(valor) } },
-    });
-  }
-
-  listarTodos(colecao) {
-    return this.runQuery({ from: [{ collectionId: colecao }] });
-  }
-
-  async tokensDe(uids) {
-    const out = [];
-    for (let i = 0; i < uids.length; i += 30) {
-      out.push(...(await this.query('tokens', { campo: 'uid', op: 'IN', valor: uids.slice(i, i + 30) })));
-    }
-    return out;
-  }
-
-  async ler(colecao, id) {
-    const r = await this.req(`${this.base}/${colecao}/${encodeURIComponent(id)}`);
-    if (r.status === 404) return null;
-    if (!r.ok) throw new Error(`get ${colecao} ${r.status}: ${await r.text()}`);
-    return docParaObj(await r.json());
-  }
-
-  async criarSeNaoExiste(colecao, id, dados) {
-    const r = await this.req(`${this.base}/${colecao}?documentId=${encodeURIComponent(id)}`, {
-      method: 'POST', body: JSON.stringify({ fields: paraCampos(dados) }),
-    });
-    if (r.status === 409) return false;
-    if (!r.ok) throw new Error(`create ${colecao} ${r.status}: ${await r.text()}`);
-    return true;
-  }
-
-  async atualizar(colecao, id, dados) {
-    const mask = Object.keys(dados).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
-    const r = await this.req(`${this.base}/${colecao}/${encodeURIComponent(id)}?${mask}`, {
-      method: 'PATCH', body: JSON.stringify({ fields: paraCampos(dados) }),
-    });
-    if (!r.ok) throw new Error(`update ${colecao} ${r.status}: ${await r.text()}`);
-  }
-
-  async apagar(colecao, id) {
-    await this.req(`${this.base}/${colecao}/${encodeURIComponent(id)}`, { method: 'DELETE' });
-  }
-
-  async enviar(fcmToken, { title, body, link }, rel) {
-    const appUrl = (this.env.APP_URL || '').replace(/\/$/, '');
-    const mensagem = {
-      message: {
-        token: fcmToken,
-        webpush: {
-          notification: { title, body, icon: `${appUrl}/img/icon-192.png`, badge: `${appUrl}/img/icon-192.png` },
-          fcm_options: appUrl ? { link: `${appUrl}${link}` } : undefined,
-        },
-        data: { title, body, link: `${appUrl}${link}` },
-      },
-    };
-    const r = await this.req(`https://fcm.googleapis.com/v1/projects/${this.projeto}/messages:send`, {
-      method: 'POST', body: JSON.stringify(mensagem),
-    });
-    if (r.ok) { rel.envios++; return; }
-    const txt = await r.text();
-    // Token velho/inválido: remove para não tentar de novo
-    if (r.status === 404 || /UNREGISTERED|registration-token-not-registered|INVALID_ARGUMENT/.test(txt)) {
-      if (this.orc.tem(1)) await this.apagar('tokens', fcmToken).catch(() => {});
-    } else {
-      rel.erros.push(`fcm ${r.status}: ${txt.slice(0, 200)}`);
-    }
-  }
-}
-
-// ------------------------------------------------------ conversões REST
-function paraValor(v) {
-  if (v === null || v === undefined) return { nullValue: null };
-  if (Array.isArray(v)) return { arrayValue: { values: v.map(paraValor) } };
-  if (v instanceof Date) return { timestampValue: v.toISOString() };
-  if (typeof v === 'boolean') return { booleanValue: v };
-  if (typeof v === 'number') return Number.isInteger(v) ? { integerValue: String(v) } : { doubleValue: v };
-  if (typeof v === 'object') return { mapValue: { fields: paraCampos(v) } };
-  return { stringValue: String(v) };
-}
-function paraCampos(o) {
-  return Object.fromEntries(Object.entries(o).map(([k, v]) => [k, paraValor(v)]));
-}
-function deValor(v) {
-  if ('stringValue' in v) return v.stringValue;
-  if ('integerValue' in v) return Number(v.integerValue);
-  if ('doubleValue' in v) return v.doubleValue;
-  if ('booleanValue' in v) return v.booleanValue;
-  if ('timestampValue' in v) return v.timestampValue;
-  if ('nullValue' in v) return null;
-  if ('arrayValue' in v) return (v.arrayValue.values || []).map(deValor);
-  if ('mapValue' in v) return Object.fromEntries(Object.entries(v.mapValue.fields || {}).map(([k, x]) => [k, deValor(x)]));
-  return null;
-}
-function docParaObj(d) {
-  const o = Object.fromEntries(Object.entries(d.fields || {}).map(([k, v]) => [k, deValor(v)]));
-  o._id = decodeURIComponent(d.name.split('/').pop());
-  return o;
-}
-
-// ----------------------------------------------------------------- JWT
-function b64url(buf) {
-  const bytes = typeof buf === 'string' ? new TextEncoder().encode(buf) : new Uint8Array(buf);
-  let s = '';
-  for (const b of bytes) s += String.fromCharCode(b);
-  return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-}
-async function assinarJWT(payload, pem) {
-  const corpo = String(pem).replace(/\\n/g, '\n').replace(/-----[^-]+-----/g, '').replace(/\s+/g, '');
-  const der = Uint8Array.from(atob(corpo), (c) => c.charCodeAt(0));
-  const chave = await crypto.subtle.importKey('pkcs8', der, { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' }, false, ['sign']);
-  const entrada = `${b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }))}.${b64url(JSON.stringify(payload))}`;
-  const assinatura = await crypto.subtle.sign('RSASSA-PKCS1-v1_5', chave, new TextEncoder().encode(entrada));
-  return `${entrada}.${b64url(assinatura)}`;
-}

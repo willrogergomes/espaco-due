@@ -1,0 +1,13 @@
+{
+  "indexes": [
+    { "collectionGroup": "bookings", "queryScope": "COLLECTION",
+      "fields": [{ "fieldPath": "studentId", "order": "ASCENDING" }, { "fieldPath": "startsAt", "order": "ASCENDING" }] },
+    { "collectionGroup": "bookings", "queryScope": "COLLECTION",
+      "fields": [{ "fieldPath": "teacherId", "order": "ASCENDING" }, { "fieldPath": "startsAt", "order": "ASCENDING" }] },
+    { "collectionGroup": "class_sessions", "queryScope": "COLLECTION",
+      "fields": [{ "fieldPath": "teacherId", "order": "ASCENDING" }, { "fieldPath": "startsAt", "order": "ASCENDING" }] },
+    { "collectionGroup": "class_sessions", "queryScope": "COLLECTION",
+      "fields": [{ "fieldPath": "month", "order": "ASCENDING" }, { "fieldPath": "startsAt", "order": "ASCENDING" }] }
+  ],
+  "fieldOverrides": []
+}
