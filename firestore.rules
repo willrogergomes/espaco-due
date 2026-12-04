@@ -7,8 +7,11 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function perfil() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
-    function isAdmin() { return signedIn() && perfil().role == 'admin'; }
-    function isStaff() { return signedIn() && perfil().role in ['admin', 'professor']; }
+    // Papéis: flags acumuláveis (isAdmin/isTeacher/isStudent) ou o campo "role" antigo.
+    function isAdmin() { return signedIn() && (perfil().get('isAdmin', false) == true || perfil().get('role', '') == 'admin'); }
+    function isTeacher() { return signedIn() && (perfil().get('isTeacher', false) == true || perfil().get('role', '') == 'professor'); }
+    function isStudent() { return signedIn() && (perfil().get('isStudent', false) == true || perfil().get('role', '') == 'aluno'); }
+    function isStaff() { return isAdmin() || isTeacher(); }
     function turmaPath(id) { return /databases/$(database)/documents/turmas/$(id); }
     function inscPath(turmaId, uid) { return /databases/$(database)/documents/inscricoes/$(turmaId + '_' + uid); }
 
@@ -19,7 +22,8 @@ service cloud.firestore {
       // Toda conta nova nasce como aluno(a).
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.role == 'aluno'
-        && request.resource.data.keys().hasOnly(['nome', 'email', 'role', 'criadoEm', 'telefone'])
+        && request.resource.data.keys().hasOnly(['nome', 'email', 'role', 'criadoEm', 'telefone', 'isStudent'])
+        && request.resource.data.get('isStudent', true) == true
         && request.resource.data.nome is string && request.resource.data.nome.size() <= 80;
       // A própria pessoa só muda nome, telefone e foto; papel e e-mail só a administração muda.
       // A foto é uma imagem pequena (160 px, ~10 KB) guardada como texto no próprio documento,
@@ -121,6 +125,54 @@ service cloud.firestore {
       // Quem tem o token do aparelho pode registrá-lo na própria conta (troca de login no mesmo celular).
       allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'plataforma', 'atualizadoEm']);
+    }
+
+    // ================================================ AGENDAMENTO
+    // O app só LÊ estas coleções. Toda escrita passa pela API do Worker (worker/src/agenda.js),
+    // que aplica prazos, créditos, lotação e chamada com transações do Firestore.
+
+    // Turmas fixas: Admin vê todas; professor, as suas; aluno, as turmas em que está matriculado.
+    match /classes/{classId} {
+      allow get: if isAdmin()
+        || (isTeacher() && resource.data.teacherId == request.auth.uid)
+        || (isStudent() && exists(/databases/$(database)/documents/enrollments/$(classId + '_' + request.auth.uid)));
+      allow list: if isAdmin() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Matrículas fixas: id = "<classId>_<studentId>"
+    match /enrollments/{id} {
+      allow read: if isAdmin()
+        || (isTeacher() && resource.data.teacherId == request.auth.uid)
+        || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Feriados: todos leem; Admin cadastra pela API (para a agenda se ajustar na hora).
+    match /holidays/{date} {
+      allow read: if signedIn();
+      allow write: if false;
+    }
+
+    // Aulas datadas: id = "<classId>_<YYYY-MM-DD>". Não têm dados de alunos (só a lotação),
+    // então o aluno lê todas para montar a vitrine de reposição; o professor, só as suas.
+    match /class_sessions/{id} {
+      allow read: if isAdmin() || isStudent() || (isTeacher() && resource.data.teacherId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Reservas: id = "<sessionId>_<studentId>". Aluno vê as suas; professor, as das suas aulas.
+    match /bookings/{id} {
+      allow read: if isAdmin()
+        || (signedIn() && resource.data.studentId == request.auth.uid)
+        || (isTeacher() && resource.data.teacherId == request.auth.uid);
+      allow write: if false;
+    }
+
+    // Créditos de reposição: id = "<studentId>_<YYYY-MM>_<1|2>". Só o dono e o Admin.
+    match /makeup_credits/{id} {
+      allow read: if isAdmin() || (signedIn() && resource.data.studentId == request.auth.uid);
+      allow write: if false;
     }
 
     // Lembretes já enviados: só o Worker (conta de serviço) mexe.

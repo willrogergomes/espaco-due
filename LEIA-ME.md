@@ -184,9 +184,13 @@ Enquanto não houver token, a seção fica escondida (ou mostra só o botão "Si
 | `tokens/{token}` | aparelhos com notificação ativada |
 | `lembretes/{turmaId}_{data}` | lembretes já enviados (só o Worker usa) |
 | `sistema/instagram` | token e últimas publicações do Instagram (só o Worker usa; nenhuma regra libera acesso pelo app) |
+| `classes`, `enrollments`, `holidays`, `class_sessions`, `bookings`, `makeup_credits` | agenda nova (turmas fixas, aulas datadas, reservas e créditos de reposição). O app só lê; quem escreve é a API do Worker. Veja [docs/agendamento.md](docs/agendamento.md) |
 
 As regras de segurança garantem que um aluno só se inscreve se houver vaga e a turma estiver aberta, não muda o próprio papel, não vê dados de outros alunos e não publica no mural. CPF, data de nascimento e endereço ficam em `users/{uid}/privado/dados`: só a própria pessoa e a administração leem (professores não), e só a própria pessoa edita. A foto de perfil é reduzida no celular para 160×160 px (cerca de 10 KB) e fica no campo `foto` de `users/{uid}`, sem usar o Firebase Storage (que exige o plano pago). Por isso só quem já lê esse documento vê a foto: a própria pessoa, professores e administração. A administração pode remover uma foto em Pessoas › Dados. Sempre que `firestore.rules` muda na `main`, o GitHub Actions publica as regras no Firebase sozinho (veja "Regras do Firestore" abaixo de "Publicar automaticamente").
 
 ## Testar no computador (opcional)
+
+Testes automáticos das regras do Firestore e da agenda (rodam no GitHub em cada PR): `cd testes`, `npm.cmd ci` e `npm.cmd test` (precisa de Java instalado).
+
 
 Com o Firebase CLI: `firebase emulators:start --only auth,firestore` na raiz, `useEmulators: true` no `app/config.js` e `npx.cmd wrangler dev`. Abra `http://127.0.0.1:8787/app/`.
