@@ -552,9 +552,18 @@ async function escutarPushEmPrimeiroPlano() {
     const { getMessaging, onMessage, isSupported } = await import(`${FB}/firebase-messaging.js`);
     if (!(await isSupported())) return;
     escutandoPush = true;
-    onMessage(getMessaging(fbApp), (p) => {
-      const n = p.notification || p.data || {};
+    // Com o app aberto, o navegador não mostra a notificação sozinho: mostramos aqui,
+    // senão quem está com o app na tela (ex.: quem acabou de publicar no mural) não vê nada.
+    onMessage(getMessaging(fbApp), async (p) => {
+      const n = p.data?.title ? p.data : (p.notification || {});
       toast(`${n.title || 'Espaço Due'}: ${n.body || ''}`);
+      try {
+        const reg = swReg || (await navigator.serviceWorker.ready);
+        await reg.showNotification(n.title || 'Espaço Due', {
+          body: n.body || '', icon: '/app/img/icon-192.png', badge: '/app/img/icon-192.png',
+          data: { link: p.data?.link || p.fcmOptions?.link || '/app/' },
+        });
+      } catch (e) { console.warn(e); }
     });
   } catch (e) { console.warn(e); }
 }
@@ -565,9 +574,23 @@ function noticiaHTML(n, comAcoes) {
   return `<article class="card news">
     <h3>${esc(n.titulo)}</h3>
     <p class="body">${esc(n.texto)}</p>
+    ${comAcoes && isStaff() ? pushStatusHTML(n) : ''}
     <div class="foot"><span>${esc(n.autorNome || 'Espaço Due')} · ${esc(dataTexto(n.criadoEm))}</span>
     ${podeApagar ? `<button class="btn sm danger" data-apagar="${n.id}">Apagar</button>` : ''}</div>
   </article>`;
+}
+
+// Para a equipe: mostra se a notificação da notícia já saiu (o servidor envia a cada 5 minutos).
+function pushStatusHTML(n) {
+  if (n.pushStatus === 'enviado') {
+    const quando = n.pushEm ? ` em ${new Date(n.pushEm.toDate ? n.pushEm.toDate() : n.pushEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
+    const qtd = n.pushEnviados != null ? ` para ${n.pushEnviados} de ${n.pushAparelhos ?? '?'} aparelho(s)` : '';
+    return `<p class="small muted">🔔 Notificação enviada${qtd}${quando}.</p>`;
+  }
+  if (n.pushStatus !== 'pendente') return '';
+  const criado = n.criadoEm?.toDate ? n.criadoEm.toDate().getTime() : Date.now();
+  const atrasada = Date.now() - criado > 15 * 60000;
+  return `<p class="small ${atrasada ? '' : 'muted'}">🔔 Notificação na fila${atrasada ? ': o servidor ainda não enviou. Avise o suporte (o agendamento do Worker pode estar parado).' : ', sai em até 5 minutos.'}</p>`;
 }
 
 async function viewMural() {
