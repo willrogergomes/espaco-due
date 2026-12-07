@@ -26,7 +26,7 @@ export default {
         .catch((e) => console.error('erro na rotina da agenda', e.stack || e)));
       return;
     }
-    ctx.waitUntil(executar(env).catch((e) => console.error('erro na execução', e.stack || e)));
+    ctx.waitUntil(executar(env, { cron: true }).catch((e) => console.error('erro na execução', e.stack || e)));
   },
   async fetch(req, env) {
     const url = new URL(req.url);
@@ -36,13 +36,14 @@ export default {
       return Response.json(r);
     }
     if (url.pathname === '/instagram') return feedInstagram(req, env);
-    if (url.pathname.startsWith('/api/')) return tratarApi(req, env);
+    if (url.pathname.startsWith('/api/')) return tratarApi(req, env, { executarAgora: () => executar(env, { orcamentoMax: 40 }) });
     return new Response('Espaço Due worker ok');
   },
 };
 
-async function executar(env, { forcarInstagram = false } = {}) {
-  const orc = new Orcamento(Number(env.SUBREQUEST_BUDGET || 45));
+// orcamentoMax: quando roda dentro de uma chamada da API, que já gastou algumas subrequisições.
+async function executar(env, { forcarInstagram = false, cron = false, orcamentoMax = null } = {}) {
+  const orc = new Orcamento((orcamentoMax ?? Number(env.SUBREQUEST_BUDGET || 45)) - (cron ? 1 : 0));
   const fb = new Firebase(env, orc);
   const rel = { lembretes: 0, noticias: 0, envios: 0, erros: [] };
   try { await lembretesDeAula(env, fb, rel); } catch (e) { if (e.message !== 'SEM_ORCAMENTO') rel.erros.push(String(e)); }
@@ -52,6 +53,12 @@ async function executar(env, { forcarInstagram = false } = {}) {
     try { await atualizarInstagram(env, fb, rel, forcarInstagram); } catch (e) { if (e.message !== 'SEM_ORCAMENTO') rel.erros.push('instagram: ' + String(e)); }
   }
   rel.subrequisicoes = orc.usado;
+  // Batimento do agendamento: o Admin vê no app quando o cron rodou pela última vez.
+  if (cron) {
+    try {
+      await fb.atualizar('sistema', 'cron', { em: new Date(), resumo: JSON.stringify(rel).slice(0, 1500) });
+    } catch (e) { console.error('batimento', e.stack || e); }
+  }
   console.log(JSON.stringify(rel));
   return rel;
 }
