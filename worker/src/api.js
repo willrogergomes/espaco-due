@@ -19,7 +19,7 @@ const ROTAS = {
     for (const tk of tokens.slice(0, 10)) {
       await fb.enviar(tk._id, { title: 'Espaço Due', body: 'Teste do servidor: as notificações estão funcionando! ✅', link: '/#/inicio' }, rel);
     }
-    return { aparelhos: tokens.length, enviados: rel.envios, erros: rel.erros, removidos: rel.tokensRemovidos || 0 };
+    return { aparelhos: tokens.length, enviados: rel.envios, erros: [...rel.erros, ...(rel.removidos || [])], removidos: rel.tokensRemovidos || 0 };
   },
   'agenda/gerar':       async (fb, uid) => {
     const [eu] = (await fb.batchGet([['users', uid]])).docs;

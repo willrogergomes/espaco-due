@@ -202,6 +202,8 @@ export class Firebase {
       || (/INVALID_ARGUMENT/.test(txt) && /registration token/i.test(txt));
     if (tokenRuim) {
       rel.tokensRemovidos = (rel.tokensRemovidos || 0) + 1;
+      // guarda o motivo (diagnóstico): o aparelho precisa ativar as notificações de novo
+      (rel.removidos ||= []).push(`fcm ${r.status}: ${txt.replace(/\s+/g, ' ').slice(0, 200)}`);
       if (this.orc.tem(1)) await this.apagar('tokens', fcmToken).catch(() => {});
     } else {
       rel.erros.push(`fcm ${r.status}: ${txt.slice(0, 300)}`);
