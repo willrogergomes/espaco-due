@@ -193,14 +193,20 @@ export class Firebase {
     const r = await this.req(`https://fcm.googleapis.com/v1/projects/${this.projeto}/messages:send`, {
       method: 'POST', body: JSON.stringify(mensagem),
     });
-    if (r.ok) { rel.envios++; return; }
+    if (r.ok) { rel.envios++; return true; }
     const txt = await r.text();
-    // Token velho/inválido: remove para não tentar de novo
-    if (r.status === 404 || /UNREGISTERED|registration-token-not-registered|INVALID_ARGUMENT/.test(txt)) {
+    // Token velho/inválido: remove para não tentar de novo.
+    // INVALID_ARGUMENT sozinho também aparece quando o problema é a MENSAGEM (não o aparelho);
+    // nesse caso o token fica, senão um erro na mensagem apagaria os tokens de todo mundo.
+    const tokenRuim = r.status === 404 || /UNREGISTERED|registration-token-not-registered/.test(txt)
+      || (/INVALID_ARGUMENT/.test(txt) && /registration token/i.test(txt));
+    if (tokenRuim) {
+      rel.tokensRemovidos = (rel.tokensRemovidos || 0) + 1;
       if (this.orc.tem(1)) await this.apagar('tokens', fcmToken).catch(() => {});
     } else {
-      rel.erros.push(`fcm ${r.status}: ${txt.slice(0, 200)}`);
+      rel.erros.push(`fcm ${r.status}: ${txt.slice(0, 300)}`);
     }
+    return false;
   }
 }
 

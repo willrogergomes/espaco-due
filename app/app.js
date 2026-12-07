@@ -273,6 +273,7 @@ onAuthStateChanged(auth, async (user) => {
     if (!papeis(S.perfil).ativo) return renderInativo();
     if (!location.hash || location.hash === '#/') location.hash = '#/inicio';
     route();
+    renovarTokenPush();
     escutarPushEmPrimeiroPlano();
   } catch (e) {
     console.error(e);
@@ -497,6 +498,44 @@ async function ativarNotificacoes() {
     return false;
   }
 }
+// O token do FCM muda de tempos em tempos (e o servidor apaga os que deixam de valer).
+// Se o aparelho só registrasse o token ao tocar em "Ativar", ele continuaria mostrando
+// "ativadas" sem receber nada. Por isso, a cada abertura do app, confere o token atual
+// e o grava de novo em tokens/{token} na conta de quem está logado.
+async function renovarTokenPush() {
+  const antigo = localStorage.getItem('due.pushToken');
+  if (!antigo || !pushSuportado() || Notification.permission !== 'granted') return;
+  try {
+    const { getMessaging, getToken, isSupported } = await import(`${FB}/firebase-messaging.js`);
+    if (!(await isSupported())) return;
+    const reg = swReg || (await navigator.serviceWorker.ready);
+    const token = await getToken(getMessaging(fbApp), { vapidKey: CFG.vapidKey, serviceWorkerRegistration: reg });
+    if (!token) return;
+    await setDoc(doc(db, 'tokens', token), {
+      uid: S.user.uid,
+      plataforma: isIOS ? 'ios' : /android/i.test(navigator.userAgent) ? 'android' : 'web',
+      atualizadoEm: serverTimestamp(),
+    });
+    if (token !== antigo) {
+      await deleteDoc(doc(db, 'tokens', antigo)).catch(() => {});
+      localStorage.setItem('due.pushToken', token);
+    }
+  } catch (e) { console.warn('renovar token de notificação', e); }
+}
+
+// Pede ao servidor para mandar uma notificação de verdade (pelo FCM) para os aparelhos desta conta.
+async function testarPushServidor() {
+  const base = String(CFG.apiUrl || '').replace(/\/$/, '');
+  const r = await fetch(`${base}/push-teste`, {
+    method: 'POST',
+    headers: { authorization: `Bearer ${await auth.currentUser.getIdToken()}`, 'content-type': 'application/json' },
+    body: '{}',
+  });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok || !j.ok) throw new Error(j.erro || `Erro ${r.status}`);
+  return j.resultado;
+}
+
 async function desativarNotificacoes() {
   const token = localStorage.getItem('due.pushToken');
   try {
@@ -735,9 +774,17 @@ async function viewPerfil() {
   });
   $('#pushOn', main)?.addEventListener('click', async () => { if (await ativarNotificacoes()) route(); });
   $('#pushOff', main)?.addEventListener('click', async () => { await desativarNotificacoes(); toast('Notificações desativadas.'); route(); });
-  $('#pushTeste', main)?.addEventListener('click', async () => {
-    const reg = swReg || (await navigator.serviceWorker.ready);
-    reg.showNotification('Espaço Due', { body: 'Tudo certo! Você vai receber os lembretes por aqui.', icon: '/app/img/icon-192.png', badge: '/app/img/icon-192.png' });
+  $('#pushTeste', main)?.addEventListener('click', async (e) => {
+    // Teste completo: servidor -> Firebase -> este aparelho. Se falhar, mostra o motivo.
+    e.target.disabled = true;
+    try {
+      await renovarTokenPush();
+      const r = await testarPushServidor();
+      if (!r.aparelhos) toast('Nenhum aparelho registrado nesta conta. Desative e ative as notificações de novo.', true);
+      else if (r.enviados) toast(`Notificação enviada para ${r.enviados} aparelho(s). Ela deve chegar em instantes.`);
+      else toast(`O servidor não conseguiu enviar: ${(r.erros || []).join(' | ') || 'token inválido, ative de novo'}`, true);
+    } catch (err) { toast(errMsg(err), true); }
+    e.target.disabled = false;
   });
   $('#instalar', main)?.addEventListener('click', instalarApp);
   $('#sairConta', main).addEventListener('click', async () => {

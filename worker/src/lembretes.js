@@ -11,19 +11,28 @@ export async function lembretesDeAula(env, fb, rel, agora = new Date()) {
     from: [{ collectionId: 'class_sessions' }],
     where: { compositeFilter: { op: 'AND', filters: [campo('GREATER_THAN', agora), campo('LESS_THAN_OR_EQUAL', ate)] } },
   });
+  rel.aulasNaJanela = (rel.aulasNaJanela || 0) + aulas.length; // diagnóstico (aparece em /run)
   for (const s of aulas) {
     // Estimativa de custo: registro(1) + reservas(1) + tokens(1) + envios
     if (!fb.orc.tem(3 + (s.occupied || 0) + 1)) return; // tenta de novo na próxima execução
     const reservado = await fb.criarSeNaoExiste('lembretes', `aula_${s._id}`, { sessionId: s._id, enviadoEm: agora });
     if (!reservado) continue; // já enviado
 
-    const reservas = (await fb.query('bookings', { campo: 'sessionId', op: 'EQUAL', valor: s._id }))
-      .filter((b) => b.status === 'confirmado');
+    let reservas, tokens;
+    try {
+      reservas = (await fb.query('bookings', { campo: 'sessionId', op: 'EQUAL', valor: s._id }))
+        .filter((b) => b.status === 'confirmado');
+      const uids = [...new Set(reservas.map((b) => b.studentId))];
+      if (s.teacherId) uids.push(s.teacherId);
+      tokens = uids.length ? await fb.tokensDe(uids) : [];
+    } catch (e) {
+      // Nada foi enviado ainda: libera o registro para tentar de novo na próxima execução.
+      if (fb.orc.tem(1)) await fb.apagar('lembretes', `aula_${s._id}`).catch(() => {});
+      throw e;
+    }
     const alunos = new Set(reservas.map((b) => b.studentId));
-    const uids = [...alunos];
-    if (s.teacherId) uids.push(s.teacherId);
-    if (!uids.length) continue;
-    const tokens = await fb.tokensDe(uids);
+    rel.aparelhos = (rel.aparelhos || 0) + tokens.length;
+    if (!tokens.length) continue;
     const min = Math.max(1, Math.round((Date.parse(s.startsAt) - agora.getTime()) / 60000));
     for (const tk of tokens) {
       const ehAluno = alunos.has(tk.uid) && tk.uid !== s.teacherId;

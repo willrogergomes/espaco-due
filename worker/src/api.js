@@ -12,6 +12,15 @@ const ROTAS = {
   'matricula/encerrar': (fb, uid, c) => agenda.encerrarMatricula(fb, { uid, classId: texto(c.classId), studentId: texto(c.studentId), endDate: data(c.endDate) }),
   'turma':              (fb, uid, c) => agenda.salvarTurma(fb, { uid, classId: c.classId ? texto(c.classId) : null, dados: c.dados || {} }),
   'feriado':            (fb, uid, c) => agenda.salvarFeriado(fb, { uid, ...c }),
+  // Teste de notificação: manda um push de verdade para os aparelhos de quem pediu.
+  'push-teste':         async (fb, uid) => {
+    const tokens = await fb.tokensDe([uid]);
+    const rel = { envios: 0, erros: [] };
+    for (const tk of tokens.slice(0, 10)) {
+      await fb.enviar(tk._id, { title: 'Espaço Due', body: 'Teste do servidor: as notificações estão funcionando! ✅', link: '/#/inicio' }, rel);
+    }
+    return { aparelhos: tokens.length, enviados: rel.envios, erros: rel.erros, removidos: rel.tokensRemovidos || 0 };
+  },
   'agenda/gerar':       async (fb, uid) => {
     const [eu] = (await fb.batchGet([['users', uid]])).docs;
     if (!agenda.papeis(eu).admin) throw new agenda.ErroRegra('Somente o Admin gera a agenda', 403);
