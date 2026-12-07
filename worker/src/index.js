@@ -36,7 +36,10 @@ export default {
       return Response.json(r);
     }
     if (url.pathname === '/instagram') return feedInstagram(req, env);
-    if (url.pathname.startsWith('/api/')) return tratarApi(req, env, { executarAgora: () => executar(env, { orcamentoMax: 40 }) });
+    if (url.pathname.startsWith('/api/')) return tratarApi(req, env, {
+      executarAgora: () => executar(env, { orcamentoMax: 40 }),
+      enviarMural: () => enviarMuralAgora(env),
+    });
     return new Response('Espaço Due worker ok');
   },
 };
@@ -64,6 +67,15 @@ async function executar(env, { forcarInstagram = false, cron = false, orcamentoM
 }
 
 // --------------------------------------------------------------- mural
+// Chamado pelo app logo depois de publicar uma notícia: envia na hora, sem esperar o cron.
+// Se não terminar (muitos aparelhos), o cron continua de onde parou.
+async function enviarMuralAgora(env) {
+  const fb = new Firebase(env, new Orcamento(40));
+  const rel = { lembretes: 0, noticias: 0, envios: 0, erros: [] };
+  try { await pushNoticias(fb, rel); } catch (e) { if (e.message !== 'SEM_ORCAMENTO') rel.erros.push(String(e)); }
+  return rel;
+}
+
 async function pushNoticias(fb, rel) {
   const pendentes = await fb.query('noticias', { campo: 'pushStatus', op: 'EQUAL', valor: 'pendente' });
   if (!pendentes.length) return;

@@ -627,8 +627,11 @@ async function viewMural() {
         ? '⚠️ O envio automático nunca rodou (o agendamento do servidor está parado).'
         : min > 15 ? `⚠️ O envio automático rodou pela última vez às ${hora} (há ${min} min): está parado.`
           : `✅ O envio automático está rodando (última vez às ${hora}).`;
+      let errosCron = [];
+      try { errosCron = JSON.parse(r.ultimoCronResumo || '{}').erros || []; } catch { /* resumo cortado */ }
       const erros = (res.erros || []).length ? ` Erros: ${res.erros.join(' | ')}` : '';
-      info.textContent = `${cron} Agora: ${res.noticias || 0} notícia(s) e ${res.lembretes || 0} lembrete(s), ${res.envios || 0} notificação(ões) enviada(s).${erros}`;
+      const erroAuto = errosCron.length ? ` Erros no envio automático: ${errosCron.join(' | ')}` : '';
+      info.textContent = `${cron} Agora: ${res.noticias || 0} notícia(s) e ${res.lembretes || 0} lembrete(s), ${res.envios || 0} notificação(ões) enviada(s).${erros}${erroAuto}`;
       toast('Envio feito.');
     } catch (err) { info.textContent = errMsg(err); toast(errMsg(err), true); }
     e.target.disabled = false;
@@ -661,7 +664,13 @@ async function viewMural() {
         pushStatus: push ? 'pendente' : 'nao',
       });
       ev.target.reset();
-      toast(push ? 'Publicado! A notificação sai em alguns minutos.' : 'Publicado!');
+      if (push) {
+        // Envia na hora pelo servidor; se falhar, o envio automático (a cada 5 min) manda depois.
+        toast('Publicado! Enviando a notificação…');
+        agenda.api('mural/enviar')
+          .then((r) => toast(r.erros?.length ? `Publicado. Notificação com erro: ${r.erros[0]}` : `Publicado e notificação enviada para ${r.envios} aparelho(s).`, !!r.erros?.length))
+          .catch(() => toast('Publicado! A notificação sai em alguns minutos.'));
+      } else toast('Publicado!');
     } catch (e) { toast(errMsg(e), true); }
     btn.disabled = false;
   });
