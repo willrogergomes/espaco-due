@@ -51,13 +51,24 @@ function cors(req, env) {
   };
 }
 
-export async function tratarApi(req, env) {
+// Admin: roda agora o mesmo envio do cron (lembretes + mural) e diz quando o cron rodou pela última vez.
+async function notificacoesAgora(fb, uid, extras) {
+  const [eu, cron] = (await fb.batchGet([['users', uid], ['sistema', 'cron']])).docs;
+  if (!agenda.papeis(eu).admin) throw new agenda.ErroRegra('Somente o Admin', 403);
+  const resultado = await extras.executarAgora();
+  return { ultimoCron: cron?.em || null, ultimoCronResumo: cron?.resumo || null, resultado };
+}
+
+export async function tratarApi(req, env, extras = {}) {
   const cab = cors(req, env);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cab });
   const responder = (corpo, status = 200) => Response.json(corpo, { status, headers: cab });
   if (req.method !== 'POST') return responder({ erro: 'Use POST' }, 405);
 
-  const rota = ROTAS[new URL(req.url).pathname.replace(/^\/api\//, '')];
+  const nomeRota = new URL(req.url).pathname.replace(/^\/api\//, '');
+  const rota = nomeRota === 'notificacoes/agora' && extras.executarAgora
+    ? (fb, uid) => notificacoesAgora(fb, uid, extras)
+    : ROTAS[nomeRota];
   if (!rota) return responder({ erro: 'Rota não encontrada' }, 404);
 
   const orc = new Orcamento(Number(env.SUBREQUEST_BUDGET || 45));

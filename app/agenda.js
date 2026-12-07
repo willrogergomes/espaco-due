@@ -1030,6 +1030,7 @@ export function criarAgenda(ctx) {
 
   return {
     inicio,
+    api,
     routes: [
       [/^#\/aulas(\/historico)?$/, viewAulas],
       [/^#\/repor$/, viewRepor],

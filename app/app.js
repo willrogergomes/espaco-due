@@ -604,7 +604,31 @@ async function viewMural() {
       <label class="check"><input type="checkbox" id="push" checked> Enviar notificação para todos</label>
       <button class="btn" type="submit">Publicar</button>
     </form>` : ''}
+    ${isAdmin() ? `<section class="card">
+      <h3>Envio das notificações</h3>
+      <p class="small muted" id="cronInfo">O servidor envia lembretes e notícias sozinho a cada 5 minutos. Toque para enviar o que estiver na fila agora e conferir se o envio automático está rodando.</p>
+      <div class="btn-row"><button class="btn sm" id="enviarAgora">Enviar agora</button></div>
+    </section>` : ''}
     <div class="list" id="lista"><div class="empty">Carregando…</div></div>`;
+
+  $('#enviarAgora', main)?.addEventListener('click', async (e) => {
+    e.target.disabled = true;
+    const info = $('#cronInfo', main);
+    try {
+      const r = await agenda.api('notificacoes/agora');
+      const res = r.resultado || {};
+      const min = r.ultimoCron ? Math.round((Date.now() - Date.parse(r.ultimoCron)) / 60000) : null;
+      const hora = r.ultimoCron ? new Date(r.ultimoCron).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' }) : '';
+      const cron = min == null
+        ? '⚠️ O envio automático nunca rodou (o agendamento do servidor está parado).'
+        : min > 15 ? `⚠️ O envio automático rodou pela última vez às ${hora} (há ${min} min): está parado.`
+          : `✅ O envio automático está rodando (última vez às ${hora}).`;
+      const erros = (res.erros || []).length ? ` Erros: ${res.erros.join(' | ')}` : '';
+      info.textContent = `${cron} Agora: ${res.noticias || 0} notícia(s) e ${res.lembretes || 0} lembrete(s), ${res.envios || 0} notificação(ões) enviada(s).${erros}`;
+      toast('Envio feito.');
+    } catch (err) { info.textContent = errMsg(err); toast(errMsg(err), true); }
+    e.target.disabled = false;
+  });
 
   const lista = $('#lista', main);
   const unsub = onSnapshot(query(collection(db, 'noticias'), orderBy('criadoEm', 'desc'), limit(50)), (s) => {
