@@ -63,17 +63,21 @@ async function pushNoticias(fb, rel) {
   const tokens = (await fb.listarTodos('tokens')).sort((a, b) => (a._id < b._id ? -1 : 1));
   for (const n of pendentes) {
     let pos = Number(n.pushOffset || 0);
+    let ok = Number(n.pushEnviados || 0);
     while (pos < tokens.length) {
       if (!fb.orc.tem(2)) break; // guarda 1 para salvar o progresso
-      await fb.enviar(tokens[pos]._id, {
+      if (await fb.enviar(tokens[pos]._id, {
         title: n.titulo || 'Novidade no Espaço Due',
         body: String(n.texto || '').slice(0, 180),
         link: '/#/mural',
-      }, rel);
+      }, rel)) ok++;
       pos++;
     }
     const terminou = pos >= tokens.length;
-    await fb.atualizar('noticias', n._id, terminou ? { pushStatus: 'enviado', pushOffset: pos } : { pushOffset: pos });
+    // pushEnviados/pushEm aparecem no mural para a equipe (diagnóstico)
+    await fb.atualizar('noticias', n._id, terminou
+      ? { pushStatus: 'enviado', pushOffset: pos, pushEnviados: ok, pushAparelhos: tokens.length, pushEm: new Date() }
+      : { pushOffset: pos, pushEnviados: ok });
     if (terminou) rel.noticias++;
     else return; // continua na próxima execução
   }
