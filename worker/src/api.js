@@ -59,6 +59,14 @@ async function notificacoesAgora(fb, uid, extras) {
   return { ultimoCron: cron?.em || null, ultimoCronResumo: cron?.resumo || null, resultado };
 }
 
+// Equipe (Admin/professor): envia na hora as notícias do mural marcadas como "pendente".
+async function enviarMural(fb, uid, extras) {
+  const [eu] = (await fb.batchGet([['users', uid]])).docs;
+  const p = agenda.papeis(eu);
+  if (!p.ativo || !(p.admin || p.professor)) throw new agenda.ErroRegra('Somente a equipe', 403);
+  return extras.enviarMural();
+}
+
 export async function tratarApi(req, env, extras = {}) {
   const cab = cors(req, env);
   if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cab });
@@ -68,7 +76,9 @@ export async function tratarApi(req, env, extras = {}) {
   const nomeRota = new URL(req.url).pathname.replace(/^\/api\//, '');
   const rota = nomeRota === 'notificacoes/agora' && extras.executarAgora
     ? (fb, uid) => notificacoesAgora(fb, uid, extras)
-    : ROTAS[nomeRota];
+    : nomeRota === 'mural/enviar' && extras.enviarMural
+      ? (fb, uid) => enviarMural(fb, uid, extras)
+      : ROTAS[nomeRota];
   if (!rota) return responder({ erro: 'Rota não encontrada' }, 404);
 
   const orc = new Orcamento(Number(env.SUBREQUEST_BUDGET || 45));
