@@ -502,7 +502,7 @@ async function ativarNotificacoes() {
 // Se o aparelho só registrasse o token ao tocar em "Ativar", ele continuaria mostrando
 // "ativadas" sem receber nada. Por isso, a cada abertura do app, confere o token atual
 // e o grava de novo em tokens/{token} na conta de quem está logado.
-async function renovarTokenPush() {
+async function renovarTokenPush({ mostrarErro = false } = {}) {
   const antigo = localStorage.getItem('due.pushToken');
   if (!antigo || !pushSuportado() || Notification.permission !== 'granted') return;
   try {
@@ -520,7 +520,10 @@ async function renovarTokenPush() {
       await deleteDoc(doc(db, 'tokens', antigo)).catch(() => {});
       localStorage.setItem('due.pushToken', token);
     }
-  } catch (e) { console.warn('renovar token de notificação', e); }
+  } catch (e) {
+    console.warn('renovar token de notificação', e);
+    if (mostrarErro) throw new Error(`Não consegui registrar este aparelho: ${e?.code || ''} ${e?.message || e}`);
+  }
 }
 
 // Pede ao servidor para mandar uma notificação de verdade (pelo FCM) para os aparelhos desta conta.
@@ -585,7 +588,8 @@ function pushStatusHTML(n) {
   if (n.pushStatus === 'enviado') {
     const quando = n.pushEm ? ` em ${new Date(n.pushEm.toDate ? n.pushEm.toDate() : n.pushEm).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}` : '';
     const qtd = n.pushEnviados != null ? ` para ${n.pushEnviados} de ${n.pushAparelhos ?? '?'} aparelho(s)` : '';
-    return `<p class="small muted">🔔 Notificação enviada${qtd}${quando}.</p>`;
+    const erro = n.pushErro ? `<br>Falhou em algum aparelho: ${esc(n.pushErro)}` : '';
+    return `<p class="small muted">🔔 Notificação enviada${qtd}${quando}.${erro}</p>`;
   }
   if (n.pushStatus !== 'pendente') return '';
   const criado = n.criadoEm?.toDate ? n.criadoEm.toDate().getTime() : Date.now();
@@ -825,11 +829,23 @@ async function viewPerfil() {
     // Teste completo: servidor -> Firebase -> este aparelho. Se falhar, mostra o motivo.
     e.target.disabled = true;
     try {
-      await renovarTokenPush();
-      const r = await testarPushServidor();
+      await renovarTokenPush({ mostrarErro: true });
+      let r = await testarPushServidor();
+      if (!r.aparelhos || (r.removidos && !r.enviados)) {
+        // O Firebase recusou o cadastro deste aparelho (ficou velho): gera um novo e testa de novo.
+        toast('Renovando o cadastro deste aparelho…');
+        await desativarNotificacoes();
+        if (!(await ativarNotificacoes())) { e.target.disabled = false; return; }
+        r = await testarPushServidor();
+      }
       if (!r.aparelhos) toast('Nenhum aparelho registrado nesta conta. Desative e ative as notificações de novo.', true);
       else if (r.enviados) toast(`Notificação enviada para ${r.enviados} aparelho(s). Ela deve chegar em instantes.`);
-      else toast(`O servidor não conseguiu enviar: ${(r.erros || []).join(' | ') || 'token inválido, ative de novo'}`, true);
+      else {
+        // Mostra o motivo na tela (o toast some rápido demais para ler um erro longo)
+        const motivo = (r.erros || []).join(' | ') || 'token inválido, ative de novo';
+        e.target.closest('section').insertAdjacentHTML('beforeend', `<p class="small" style="word-break:break-word">O servidor não conseguiu enviar: ${esc(motivo)}</p>`);
+        toast('O servidor não conseguiu enviar. Veja o motivo abaixo.', true);
+      }
     } catch (err) { toast(errMsg(err), true); }
     e.target.disabled = false;
   });

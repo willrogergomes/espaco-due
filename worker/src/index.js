@@ -83,7 +83,8 @@ async function pushNoticias(fb, rel) {
     const terminou = pos >= tokens.length;
     // pushEnviados/pushEm aparecem no mural para a equipe (diagnóstico)
     await fb.atualizar('noticias', n._id, terminou
-      ? { pushStatus: 'enviado', pushOffset: pos, pushEnviados: ok, pushAparelhos: tokens.length, pushEm: new Date() }
+      ? { pushStatus: 'enviado', pushOffset: pos, pushEnviados: ok, pushAparelhos: tokens.length, pushEm: new Date(),
+        pushErro: [...rel.erros, ...(rel.removidos || [])].filter((e) => e.startsWith('fcm')).slice(0, 2).join(' | ') }
       : { pushOffset: pos, pushEnviados: ok });
     if (terminou) rel.noticias++;
     else return; // continua na próxima execução
