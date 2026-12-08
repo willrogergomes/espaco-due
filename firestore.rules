@@ -12,11 +12,15 @@ service cloud.firestore {
     function isTeacher() { return signedIn() && (perfil().get('isTeacher', false) == true || perfil().get('role', '') == 'professor'); }
     function isStudent() { return signedIn() && (perfil().get('isStudent', false) == true || perfil().get('role', '') == 'aluno'); }
     function isStaff() { return isAdmin() || isTeacher(); }
+    // Fisioterapeuta: flag isPhysio, ligada só pela administração. Conta inativa perde o acesso às fichas.
+    function isPhysio() { return signedIn() && perfil().get('isPhysio', false) == true && perfil().get('active', true) != false; }
+    function podeVerFichas() { return isAdmin() || isPhysio(); }
 
     // ---------------------------------------------------------- pessoas
     match /users/{uid} {
-      allow get: if signedIn() && (request.auth.uid == uid || isStaff());
-      allow list: if isStaff();
+      // Fisioterapeutas também leem a lista de pessoas, para abrir a ficha de um(a) paciente.
+      allow get: if signedIn() && (request.auth.uid == uid || isStaff() || isPhysio());
+      allow list: if isStaff() || isPhysio();
       // Toda conta nova nasce como aluno(a).
       allow create: if signedIn() && request.auth.uid == uid
         && request.resource.data.role == 'aluno'
@@ -26,7 +30,7 @@ service cloud.firestore {
       // A própria pessoa só muda nome, telefone e foto; papel e e-mail só a administração muda.
       // A foto é uma imagem pequena (160 px, ~10 KB) guardada como texto no próprio documento,
       // então só quem já lê este documento a vê: a pessoa, professores(as) e administração.
-      allow update: if (isAdmin() && fotoValida(request.resource.data))
+      allow update: if (isAdmin() && fotoValida(request.resource.data) && crefitoValido(request.resource.data))
         || (signedIn() && request.auth.uid == uid
             && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['nome', 'telefone', 'foto'])
             && fotoValida(request.resource.data)
@@ -50,6 +54,10 @@ service cloud.firestore {
       return !('foto' in d)
         || (d.foto is string && d.foto.size() <= 40000
             && d.foto.matches('^data:image/(webp|jpeg);base64,[A-Za-z0-9+/]+=*$'));
+    }
+    // CREFITO: registro profissional do(a) fisioterapeuta, cadastrado pela administração. Ex.: 123456-F.
+    function crefitoValido(d) {
+      return !('crefito' in d) || (d.crefito is string && d.crefito.size() <= 30);
     }
     function textoAte(v, max) { return v is string && v.size() <= max; }
     function dadosPessoaisValidos(d) {
@@ -99,6 +107,54 @@ service cloud.firestore {
       allow create, update: if signedIn() && request.resource.data.uid == request.auth.uid
         && request.resource.data.keys().hasOnly(['uid', 'plataforma', 'atualizadoEm']);
     }
+
+    // ============================================ FISIOTERAPIA (dados de saúde)
+    // Ficha por paciente: id = uid do(a) paciente em /users. Dado sensível (LGPD, art. 11):
+    // só fisioterapeutas e administração leem. Professores(as) e o(a) próprio(a) aluno(a) NÃO.
+    // Nada é apagado pelo app: o prontuário fica guardado (correções viram uma nova evolução).
+    match /fisio_fichas/{pacienteId} {
+      allow read: if podeVerFichas();
+      allow create: if podeVerFichas()
+        && exists(/databases/$(database)/documents/users/$(pacienteId))
+        && request.resource.data.keys().hasOnly(['pacienteId', 'pacienteNome', 'criadaEm', 'criadaPor', 'criadaPorNome', 'ultimaEvolucao'])
+        && request.resource.data.pacienteId == pacienteId
+        && textoAte(request.resource.data.pacienteNome, 80)
+        && request.resource.data.criadaPor == request.auth.uid
+        && textoAte(request.resource.data.criadaPorNome, 80)
+        && request.resource.data.criadaEm == request.time
+        && !('ultimaEvolucao' in request.resource.data);
+      // Só a data da última evolução (para ordenar a lista) e o nome do(a) paciente mudam.
+      allow update: if podeVerFichas()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['ultimaEvolucao', 'pacienteNome'])
+        && textoAte(request.resource.data.pacienteNome, 80)
+        && (!('ultimaEvolucao' in request.resource.data) || dataISO(request.resource.data.ultimaEvolucao));
+      allow delete: if false;
+
+      // Evoluções: data do atendimento + descrição do procedimento, escritas pelo(a) fisioterapeuta.
+      // A administração lê, mas não escreve. O(a) autor(a) pode corrigir o texto nas primeiras 24 horas.
+      match /evolucoes/{evolucaoId} {
+        allow read: if podeVerFichas();
+        allow create: if isPhysio()
+          && exists(/databases/$(database)/documents/fisio_fichas/$(pacienteId))
+          && request.resource.data.keys().hasOnly(['data', 'descricao', 'autorId', 'autorNome', 'autorCrefito', 'criadoEm'])
+          && dataISO(request.resource.data.data)
+          && evolucaoTextoValido(request.resource.data.descricao)
+          && request.resource.data.autorId == request.auth.uid
+          && request.resource.data.autorNome == perfil().get('nome', '')
+          && request.resource.data.autorCrefito == perfil().get('crefito', '')
+          && request.resource.data.criadoEm == request.time;
+        allow update: if isPhysio()
+          && resource.data.autorId == request.auth.uid
+          && request.time < resource.data.criadoEm + duration.value(24, 'h')
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['data', 'descricao', 'editadoEm'])
+          && dataISO(request.resource.data.data)
+          && evolucaoTextoValido(request.resource.data.descricao)
+          && request.resource.data.editadoEm == request.time;
+        allow delete: if false;
+      }
+    }
+    function dataISO(v) { return v is string && v.matches('^20[0-9]{2}-[01][0-9]-[0-3][0-9]$'); }
+    function evolucaoTextoValido(v) { return v is string && v.size() >= 3 && v.size() <= 8000; }
 
     // ================================================ AGENDAMENTO
     // O app só LÊ estas coleções. Toda escrita passa pela API do Worker (worker/src/agenda.js),

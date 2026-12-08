@@ -3,7 +3,7 @@
 import { test, before, after } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, collection, query, where } from 'firebase/firestore';
+import { doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, deleteField, collection, query, where, orderBy, addDoc, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 let env;
 const db = (uid) => env.authenticatedContext(uid).firestore();
@@ -33,6 +33,12 @@ before(async () => {
       'bookings/cB_2026-12-05_s2': { sessionId: 'cB_2026-12-05', studentId: 's2', teacherId: 'bia', status: 'confirmado' },
       'makeup_credits/s1_2026-12_1': { studentId: 's1', month: '2026-12', status: 'disponivel' },
       'makeup_credits/s2_2026-12_1': { studentId: 's2', month: '2026-12', status: 'disponivel' },
+      'users/prof3': { nome: 'Prof Três', isTeacher: true },
+      'users/fisio': { nome: 'Fisio', isPhysio: true, crefito: '123456-F' },
+      'users/fisio2': { nome: 'Fisio Dois', isPhysio: true, crefito: '654321-F' },
+      'users/fisioInativa': { nome: 'Fisio Inativa', isPhysio: true, crefito: '1-F', active: false },
+      'fisio_fichas/s2': { pacienteId: 's2', pacienteNome: 'Aluno 2', criadaPor: 'fisio', criadaPorNome: 'Fisio' },
+      'fisio_fichas/s2/evolucoes/antiga': { data: '2026-11-02', descricao: 'Avaliação inicial', autorId: 'fisio', autorNome: 'Fisio', autorCrefito: '123456-F', criadoEm: new Date('2026-11-02T12:00:00Z') },
       'holidays/2026-12-25': { date: '2026-12-25', description: 'Natal', type: 'nacional' },
     };
     for (const [p, v] of Object.entries(docs)) await setDoc(doc(d, p), v);
@@ -127,4 +133,81 @@ test('Pessoas: Admin liga e desliga papéis (flags) e inativa contas', async () 
   await assertSucceeds(updateDoc(doc(db('chefe'), 'users/s2'), { active: false }));
   await assertFails(updateDoc(doc(db('s1'), 'users/s1'), { active: false }));
   await assertFails(updateDoc(doc(db('leo'), 'users/s1'), { isStudent: false })); // professor não muda papéis
+});
+
+// ------------------------------------------------------------ fisioterapia
+const ficha = (uid, paciente, extra = {}) => setDoc(doc(db(uid), `fisio_fichas/${paciente}`), {
+  pacienteId: paciente, pacienteNome: 'Paciente', criadaPor: uid, criadaPorNome: 'X', criadaEm: serverTimestamp(), ...extra,
+});
+const evolucao = (uid, paciente, extra = {}) => addDoc(collection(db(uid), `fisio_fichas/${paciente}/evolucoes`), {
+  data: '2026-12-08', descricao: 'Liberação miofascial e alongamento da cadeia posterior.', autorId: uid,
+  autorNome: uid === 'fisio' ? 'Fisio' : 'Fisio Dois', autorCrefito: uid === 'fisio' ? '123456-F' : '654321-F', criadoEm: serverTimestamp(), ...extra,
+});
+
+test('fisioterapia: fichas e evoluções só para fisioterapeutas e administração', async () => {
+  // Quem lê
+  for (const uid of ['fisio', 'fisio2', 'chefe', 'ana']) {
+    await assertSucceeds(getDoc(doc(db(uid), 'fisio_fichas/s2')));
+    await assertSucceeds(getDocs(collection(db(uid), 'fisio_fichas')));
+    await assertSucceeds(getDocs(query(collection(db(uid), 'fisio_fichas/s2/evolucoes'), orderBy('data'))));
+  }
+  // Quem NÃO lê: professores (flag ou role), o(a) próprio(a) aluno(a), outro aluno, fisio inativa, sem login
+  for (const uid of ['prof3', 'leo', 's2', 's1', 'fisioInativa']) {
+    await assertFails(getDoc(doc(db(uid), 'fisio_fichas/s2')));
+    await assertFails(getDocs(collection(db(uid), 'fisio_fichas')));
+    await assertFails(getDoc(doc(db(uid), 'fisio_fichas/s2/evolucoes/antiga')));
+    await assertFails(getDocs(collection(db(uid), 'fisio_fichas/s2/evolucoes')));
+  }
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), 'fisio_fichas/s2')));
+  // Fisioterapeuta lê a lista de pessoas para escolher o(a) paciente
+  await assertSucceeds(getDocs(collection(db('fisio'), 'users')));
+});
+
+test('fisioterapia: criar ficha e lançar evoluções', async () => {
+  // Ficha: fisio ou admin criam, com o próprio uid; só para quem tem cadastro
+  await assertFails(ficha('prof3', 's1'));
+  await assertFails(ficha('s1', 's1'));
+  await assertFails(ficha('fisio', 'naoexiste'));
+  await assertFails(ficha('fisio', 's1', { criadaPor: 'fisio2' }));
+  await assertFails(ficha('fisio', 's1', { pacienteId: 's2' }));
+  await assertFails(ficha('fisio', 's1', { diagnostico: 'x' }));
+  await assertSucceeds(ficha('fisio', 's1'));
+  await assertSucceeds(ficha('chefe', 'leo'));
+  await assertFails(deleteDoc(doc(db('chefe'), 'fisio_fichas/s1')));
+  await assertFails(updateDoc(doc(db('fisio'), 'fisio_fichas/s1'), { criadaPor: 'fisio2' }));
+  await assertSucceeds(updateDoc(doc(db('fisio'), 'fisio_fichas/s1'), { ultimaEvolucao: '2026-12-08' }));
+
+  // Evolução: só fisioterapeuta, com o próprio nome e CREFITO
+  await assertSucceeds(evolucao('fisio', 's1'));
+  await assertSucceeds(evolucao('fisio2', 's1'));
+  await assertFails(evolucao('chefe', 's1', { autorNome: 'Chefe', autorCrefito: '' }));      // admin só lê
+  await assertFails(evolucao('prof3', 's1', { autorNome: 'Prof Três', autorCrefito: '' }));
+  await assertFails(evolucao('fisioInativa', 's1', { autorNome: 'Fisio Inativa', autorCrefito: '1-F' }));
+  await assertFails(evolucao('fisio', 's1', { autorId: 'fisio2' }));
+  await assertFails(evolucao('fisio', 's1', { autorCrefito: '999-F' }));
+  await assertFails(evolucao('fisio', 's1', { descricao: '' }));
+  await assertFails(evolucao('fisio', 's1', { descricao: 'x'.repeat(8001) }));
+  await assertFails(evolucao('fisio', 's1', { data: '08/12/2026' }));
+  await assertFails(evolucao('fisio', 'semficha'));                                         // precisa da ficha antes
+
+  // Correção: só o(a) autor(a), nas primeiras 24 horas; nunca apaga
+  const nova = await evolucao('fisio', 's1');
+  const ref = (uid) => doc(db(uid), `fisio_fichas/s1/evolucoes/${nova.id}`);
+  await assertSucceeds(updateDoc(ref('fisio'), { descricao: 'Texto corrigido do atendimento.', editadoEm: serverTimestamp() }));
+  await assertFails(updateDoc(ref('fisio'), { autorId: 'fisio2', editadoEm: serverTimestamp() }));
+  await assertFails(updateDoc(ref('fisio2'), { descricao: 'Outra pessoa mexendo.', editadoEm: serverTimestamp() }));
+  await assertFails(updateDoc(ref('chefe'), { descricao: 'Admin mexendo.', editadoEm: serverTimestamp() }));
+  await assertFails(deleteDoc(ref('fisio')));
+  await assertFails(deleteDoc(ref('chefe')));
+  await assertFails(updateDoc(doc(db('fisio'), 'fisio_fichas/s2/evolucoes/antiga'), { descricao: 'Depois de 24 horas.', editadoEm: serverTimestamp() }));
+});
+
+test('fisioterapia: só a administração liga o papel e o CREFITO', async () => {
+  await assertFails(updateDoc(doc(db('s1'), 'users/s1'), { isPhysio: true }));
+  await assertFails(updateDoc(doc(db('fisio'), 'users/fisio'), { crefito: '000-F' }));
+  await assertFails(updateDoc(doc(db('fisio'), 'users/s1'), { isPhysio: true }));
+  await assertFails(setDoc(doc(db('nova'), 'users/nova'), { nome: 'N', role: 'aluno', isStudent: true, isPhysio: true }));
+  await assertSucceeds(updateDoc(doc(db('chefe'), 'users/bia'), { isPhysio: true, crefito: '777777-F' }));
+  await assertFails(updateDoc(doc(db('chefe'), 'users/bia'), { crefito: 'x'.repeat(31) }));
+  await assertSucceeds(updateDoc(doc(db('chefe'), 'users/bia'), { isPhysio: false, crefito: deleteField() }));
 });

@@ -4,7 +4,8 @@ Site institucional (otimizado para o Google) e app web instalável (PWA) para al
 
 - **Alunos:** veem a próxima aula e o prazo para cancelar (até 3h antes), cancelam ganhando crédito de reposição (até 2 por mês), repõem aulas do mês numa vitrine com filtros e consultam o histórico. Recebem um lembrete antes de cada aula e as novidades do mural.
 - **Professores:** veem as aulas do dia, fazem a chamada (Presente ou Falta em um toque), vinculam e desligam alunos fixos das suas turmas, consultam a agenda da semana e do mês e publicam no mural.
-- **Administração** (painel pensado para o computador): ocupação da semana, aulas lotadas, chamadas pendentes e créditos a vencer; agenda geral com filtro por professor; criar, editar e desativar turmas; ligar papéis (Admin, Professor, Aluno) e ativar ou inativar contas; ficha do aluno; feriados; relatórios mensais com CSV.
+- **Fisioterapeutas:** abrem a ficha de fisioterapia de cada paciente e lançam evoluções (data do atendimento e descrição do procedimento), assinadas com nome e CREFITO. Podem corrigir o texto nas primeiras 24 horas; depois disso, a correção vira uma nova evolução.
+- **Administração** (painel pensado para o computador): ocupação da semana, aulas lotadas, chamadas pendentes e créditos a vencer; agenda geral com filtro por professor; criar, editar e desativar turmas; ligar papéis (Admin, Professor, Fisioterapeuta com CREFITO, Aluno) e ativar ou inativar contas; ficha do aluno; feriados; relatórios mensais com CSV.
 
 As regras da agenda (prazos, créditos, lotação) estão em [docs/agendamento.md](docs/agendamento.md). O app só lê a agenda; toda ação passa pela API do Worker (`apiUrl` no `app/config.js`).
 
@@ -179,7 +180,8 @@ Enquanto não houver token, a seção fica escondida (ou mostra só o botão "Si
 
 | Coleção | O que guarda |
 |---|---|
-| `users/{uid}` | nome, e-mail, telefone, papéis `isAdmin`/`isTeacher`/`isStudent` (o `role` antigo ainda vale), `active` |
+| `users/{uid}` | nome, e-mail, telefone, papéis `isAdmin`/`isTeacher`/`isStudent`/`isPhysio` (o `role` antigo ainda vale), `crefito` do(a) fisioterapeuta, `active` |
+| `fisio_fichas/{uid}` e `fisio_fichas/{uid}/evolucoes/{id}` | ficha de fisioterapia do(a) paciente e as evoluções (data, descrição, autor, CREFITO). Dado de saúde: só fisioterapeutas e administração leem; só fisioterapeutas escrevem; nada é apagado pelo app |
 | `turmas`, `inscricoes` | fluxo antigo, aposentado: ninguém se inscreve mais; só o Admin lê e apaga |
 | `noticias/{id}` | título, texto, autor, `pushStatus` |
 | `tokens/{token}` | aparelhos com notificação ativada |
