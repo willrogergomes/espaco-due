@@ -1,6 +1,7 @@
 // Espaço Due — PWA (HTML + JS puro, sem etapa de build)
 // As telas do agendamento (aluno, professor e admin) ficam em agenda.js.
 import { criarAgenda, papeis, papelTexto } from './agenda.js';
+import { criarFisio } from './fisio.js';
 const FB = 'https://www.gstatic.com/firebasejs/13.4.0';
 const { initializeApp } = await import(`${FB}/firebase-app.js`);
 const {
@@ -194,6 +195,7 @@ const icon = {
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>',
   mais: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="5" cy="12" r="1.5"/><circle cx="12" cy="12" r="1.5"/><circle cx="19" cy="12" r="1.5"/></svg>',
   repor: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 0 1 15.5-6.2L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-15.5 6.2L3 16"/><path d="M3 21v-5h5"/></svg>',
+  ficha: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 3v2h6V3M12 9v6M9 12h6"/></svg>',
   cal: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><rect x="3" y="4" width="18" height="17" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>',
 };
 
@@ -247,6 +249,7 @@ let nomePendente = ''; // nome digitado no cadastro, usado ao criar o perfil
 const isAdmin = () => papeis(S.perfil).admin;
 const isProf = () => papeis(S.perfil).prof;
 const isStaff = () => isAdmin() || isProf();
+const isFisio = () => papeis(S.perfil).fisio;
 
 function limparListeners() { S.unsubs.forEach((u) => u()); S.unsubs = []; }
 
@@ -352,6 +355,16 @@ function renderInativo() {
 // ---------------------------------------------------------------- shell
 // O menu muda com o papel: Admin vê a gestão; professor, o dia e a chamada; aluno, as aulas.
 function menu() {
+  const p = papeis(S.perfil);
+  // Fisioterapeuta (sem ser Admin) ganha "Fichas" no lugar do Mural; o Admin acha a fisioterapia em "Mais".
+  if (p.fisio && !p.admin) {
+    const fichas = ['fisio', 'Fichas', icon.ficha];
+    if (!p.prof && !p.aluno) return [['inicio', 'Início', icon.home], fichas, ['mural', 'Mural', icon.mural], ['perfil', 'Perfil', icon.perfil]];
+    return menuBase().map((it) => (it[0] === 'mural' ? fichas : it));
+  }
+  return menuBase();
+}
+function menuBase() {
   if (isAdmin()) {
     return [['inicio', 'Painel', icon.home], ['agenda', 'Agenda', icon.cal], ['turmas', 'Turmas', icon.turmas],
       ['usuarios', 'Pessoas', icon.users], ['mais', 'Mais', icon.mais]];
@@ -385,8 +398,14 @@ const agenda = criarAgenda({
   route: () => route(),
 });
 
+const fisio = criarFisio({
+  db, S, shell, toast, errMsg, esc, $, $$, avatarHTML, modal: agenda.modal, acao: agenda.acao, todosUsuarios: agenda.todosUsuarios,
+  route: () => route(),
+});
+
 const routes = [
   [/^#\/inicio$/, viewInicio],
+  ...fisio.routes,
   [/^#\/mural$/, viewMural],
   [/^#\/perfil$/, viewPerfil],
   ...agenda.routes,
@@ -410,8 +429,10 @@ addEventListener('hashchange', route);
 // ---------------------------------------------------------------- início
 async function viewInicio() {
   const main = shell('inicio', '<div class="empty">Carregando…</div>');
+  // Só fisioterapeuta (sem turmas nem aulas): o início leva direto às fichas.
+  const soFisio = isFisio() && !isStaff() && !papeis(S.perfil).aluno;
   const [r, noticias] = await Promise.all([
-    agenda.inicio(),
+    soFisio ? { hero: 'Bom atendimento hoje.', html: '<section class="card aqua"><h3>Fisioterapia</h3><p class="small">Abra a ficha do(a) paciente para registrar a evolução do atendimento.</p><div class="btn-row"><a class="btn sm" href="#/fisio">Fichas dos pacientes</a></div></section>' } : agenda.inicio(),
     getDocs(query(collection(db, 'noticias'), orderBy('criadoEm', 'desc'), limit(3))),
   ]);
   if (!main.isConnected) return; // a pessoa já mudou de tela

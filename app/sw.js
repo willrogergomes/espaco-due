@@ -1,6 +1,6 @@
 // Service worker do Espaço Due: cache offline + notificações push (FCM)
-const VERSAO = 'due-app-v10';
-const SHELL = ['/app/', '/app/index.html', '/app/styles.css', '/app/app.js', '/app/agenda.js', '/app/config.js', '/app/manifest.webmanifest',
+const VERSAO = 'due-app-v11';
+const SHELL = ['/app/', '/app/index.html', '/app/styles.css', '/app/app.js', '/app/agenda.js', '/app/fisio.js', '/app/config.js', '/app/manifest.webmanifest',
   '/app/img/logo-dark.png', '/app/img/logo-light.png', '/app/img/icon-192.png', '/app/img/favicon.png'];
 
 importScripts('/app/config.js');

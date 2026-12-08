@@ -14,12 +14,13 @@ export function papeis(u) {
     admin: u?.isAdmin === true || role === 'admin',
     prof: u?.isTeacher === true || role === 'professor',
     aluno: u?.isStudent === true || role === 'aluno',
+    fisio: u?.isPhysio === true,
     ativo: !!u && u.active !== false,
   };
 }
 export function papelTexto(u) {
   const p = papeis(u);
-  return [p.admin && 'Administração', p.prof && 'Professor(a)', p.aluno && 'Aluno(a)'].filter(Boolean).join(' · ') || 'Sem papel';
+  return [p.admin && 'Administração', p.prof && 'Professor(a)', p.fisio && 'Fisioterapeuta', p.aluno && 'Aluno(a)'].filter(Boolean).join(' · ') || 'Sem papel';
 }
 
 // --------------------------------------------------------------- datas
@@ -745,7 +746,7 @@ export function criarAgenda(ctx) {
     const filtro = m[1] || 'todos';
     const main = shell('usuarios', '<div class="empty">Carregando…</div>');
     const users = await todosUsuarios(true);
-    const filtros = { todos: () => true, alunos: (u) => papeis(u).aluno, professores: (u) => papeis(u).prof, admin: (u) => papeis(u).admin, inativos: (u) => !papeis(u).ativo };
+    const filtros = { todos: () => true, alunos: (u) => papeis(u).aluno, professores: (u) => papeis(u).prof, fisio: (u) => papeis(u).fisio, admin: (u) => papeis(u).admin, inativos: (u) => !papeis(u).ativo };
     const vis = users.filter(filtros[filtro] || filtros.todos);
     const chip = (u, k, rotulo) => {
       const on = papeis(u)[k];
@@ -755,12 +756,12 @@ export function criarAgenda(ctx) {
     main.innerHTML = `
       <div class="page-head"><h1>Pessoas</h1></div>
       <p class="muted small">Toda conta nasce como aluno(a). Ligue ou desligue os papéis abaixo; uma pessoa pode ter mais de um. Conta inativa não marca nem cancela aulas.</p>
-      <div class="seg scroll">${[['todos', 'Todos'], ['alunos', 'Alunos'], ['professores', 'Professores'], ['admin', 'Admin'], ['inativos', 'Inativos']]
+      <div class="seg scroll">${[['todos', 'Todos'], ['alunos', 'Alunos'], ['professores', 'Professores'], ['fisio', 'Fisioterapeutas'], ['admin', 'Admin'], ['inativos', 'Inativos']]
         .map(([k, l]) => `<a href="#/usuarios/${k}" class="${filtro === k ? 'on' : ''}">${l} (${users.filter(filtros[k]).length})</a>`).join('')}</div>
       <input id="busca" placeholder="Buscar por nome ou e-mail">
       <section class="card"><div class="people">${vis.length ? vis.map((u) => `<div class="p ${papeis(u).ativo ? '' : 'apagada'}">
-        <a class="info" href="#/pessoa/${esc(u.id)}">${avatarHTML(u.nome, u.foto)}<div><b>${esc(u.nome)}</b><small class="muted">${esc(u.email)}${u.telefone ? ' · ' + esc(u.telefone) : ''}</small></div></a>
-        <div class="acoes chips">${chip(u, 'aluno', 'Aluno')}${chip(u, 'prof', 'Professor')}${chip(u, 'admin', 'Admin')}
+        <a class="info" href="#/pessoa/${esc(u.id)}">${avatarHTML(u.nome, u.foto)}<div><b>${esc(u.nome)}</b><small class="muted">${esc(u.email)}${u.telefone ? ' · ' + esc(u.telefone) : ''}${papeis(u).fisio && u.crefito ? ' · CREFITO ' + esc(u.crefito) : ''}</small></div></a>
+        <div class="acoes chips">${chip(u, 'aluno', 'Aluno')}${chip(u, 'prof', 'Professor')}${chip(u, 'fisio', 'Fisio')}${chip(u, 'admin', 'Admin')}
           <button type="button" class="chip ${papeis(u).ativo ? 'ok' : 'off'}" data-ativo="${esc(u.id)}" ${u.id === uid() ? 'disabled' : ''}>${papeis(u).ativo ? 'Ativa' : 'Inativa'}</button></div>
       </div>`).join('') : '<p class="muted small">Ninguém por aqui.</p>'}</div></section>`;
     $('#busca', main).addEventListener('input', (e) => {
@@ -774,11 +775,18 @@ export function criarAgenda(ctx) {
       const u = users.find((x) => x.id === b.dataset.uid);
       const p = papeis(u);
       const k = b.dataset.papel;
-      const novo = { admin: p.admin, prof: p.prof, aluno: p.aluno, [k]: !p[k] };
-      // Grava as três flags e tira o "role" antigo, para desligar um papel valer de verdade.
-      const dados = { isAdmin: novo.admin, isTeacher: novo.prof, isStudent: novo.aluno, role: deleteField() };
+      const novo = { admin: p.admin, prof: p.prof, aluno: p.aluno, fisio: p.fisio, [k]: !p[k] };
+      // Grava as flags e tira o "role" antigo, para desligar um papel valer de verdade.
+      const dados = { isAdmin: novo.admin, isTeacher: novo.prof, isStudent: novo.aluno, isPhysio: novo.fisio, role: deleteField() };
+      // Fisioterapeuta: pede o número do CREFITO ao ligar o papel.
+      if (k === 'fisio' && novo.fisio) {
+        const crefito = await pedirCrefito(u);
+        if (crefito === null) return;
+        dados.crefito = crefito;
+      }
       await updateDoc(doc(db, 'users', u.id), dados);
-      Object.assign(u, { isAdmin: novo.admin, isTeacher: novo.prof, isStudent: novo.aluno }); delete u.role;
+      Object.assign(u, { isAdmin: novo.admin, isTeacher: novo.prof, isStudent: novo.aluno, isPhysio: novo.fisio }); delete u.role;
+      if ('crefito' in dados) u.crefito = dados.crefito;
       toast('Papéis atualizados.');
       ctx.route();
     })));
@@ -792,6 +800,17 @@ export function criarAgenda(ctx) {
       toast(ativo ? 'Conta inativada.' : 'Conta reativada.');
       ctx.route();
     })));
+  }
+
+  // Número do CREFITO (registro do(a) fisioterapeuta no conselho regional). Devolve null se voltar.
+  async function pedirCrefito(u) {
+    const v = await modal({ titulo: `CREFITO de ${u.nome}`, ok: 'Salvar',
+      corpo: `<p class="small muted">Número de registro no Conselho Regional de Fisioterapia, como aparece na carteira (ex.: 123456-F). Ele acompanha cada evolução que a pessoa registrar.</p>
+        <label for="crefito">CREFITO</label><input id="crefito" name="crefito" required maxlength="30" value="${esc(u.crefito || '')}" placeholder="123456-F">` });
+    if (!v) return null;
+    const c = v.crefito.trim().toUpperCase();
+    if (!c) { toast('Informe o número do CREFITO.', true); return null; }
+    return c;
   }
 
   async function viewPessoa(m) {
@@ -829,8 +848,10 @@ export function criarAgenda(ctx) {
       <section class="card">
         <div class="info" style="display:flex;gap:14px;align-items:center">${avatarHTML(u.nome, u.foto, 'width:64px;height:64px;font-size:1.4rem')}
           <div><h1 style="font-size:1.3rem">${esc(u.nome)}</h1><p class="small muted">${esc(u.email || '')}${u.telefone ? ' · ' + esc(u.telefone) : ''}</p>
-          <div class="tags"><span class="badge">${esc(papelTexto(u))}</span>${papeis(u).ativo ? '' : '<span class="badge encerrada">Inativa</span>'}</div></div></div>
-        <div class="btn-row"><button type="button" class="btn sm ghost" id="dadosBtn">Dados pessoais</button></div>
+          <div class="tags"><span class="badge">${esc(papelTexto(u))}</span>${papeis(u).fisio ? `<span class="badge">CREFITO ${esc(u.crefito || 'não informado')}</span>` : ''}${papeis(u).ativo ? '' : '<span class="badge encerrada">Inativa</span>'}</div></div></div>
+        <div class="btn-row"><button type="button" class="btn sm ghost" id="dadosBtn">Dados pessoais</button>
+          <a class="btn sm ghost" href="#/fisio/${esc(id)}">Ficha de fisioterapia</a>
+          ${papeis(u).fisio ? '<button type="button" class="btn sm ghost" id="crefitoBtn">Editar CREFITO</button>' : ''}</div>
         <div class="dados" id="dados" hidden></div>
       </section>
 
@@ -861,6 +882,14 @@ export function criarAgenda(ctx) {
       <section class="card"><h3>Histórico</h3><div class="people">${passadas.length ? passadas.map(linhaRes).join('') : '<p class="muted small">Nada ainda.</p>'}</div></section>`;
 
     ligarCancelar(main, reservas, { equipe: true });
+    $('#crefitoBtn', main)?.addEventListener('click', (e) => acao(e.target, async () => {
+      const crefito = await pedirCrefito(u);
+      if (crefito === null) return;
+      await updateDoc(doc(db, 'users', id), { crefito });
+      if (id === uid()) S.perfil.crefito = crefito;
+      toast('CREFITO atualizado.');
+      ctx.route();
+    }));
     $('#dadosBtn', main).addEventListener('click', async () => {
       const box = $('#dados', main);
       box.hidden = !box.hidden;
@@ -1002,6 +1031,7 @@ export function criarAgenda(ctx) {
       <div class="page-head"><h1>Mais</h1></div>
       <div class="list grid">
         ${item('#/feriados', 'Feriados', 'Cadastrar feriados locais e gerar os nacionais.')}
+        ${item('#/fisio', 'Fisioterapia', 'Fichas dos pacientes e evoluções (só fisioterapeutas e administração).')}
         ${item('#/relatorios', 'Relatórios', 'Frequência, faltas e uso de reposição por mês.')}
         ${item('#/mural', 'Mural', 'Publicar recados e avisos para os alunos.')}
         ${item('#/perfil', 'Meu perfil', 'Seus dados, foto e notificações.')}
@@ -1022,6 +1052,7 @@ export function criarAgenda(ctx) {
     if (p.admin) return inicioAdmin();
     if (p.prof) {
       const r = await inicioProfessor();
+      if (p.fisio) r.html += '<section class="card aqua"><h3>Fisioterapia</h3><div class="btn-row"><a class="btn sm" href="#/fisio">Fichas dos pacientes</a></div></section>';
       if (p.aluno) r.html += '<section class="card aqua"><h3>Também é aluno(a)?</h3><div class="btn-row"><a class="btn sm" href="#/aulas">Minhas aulas</a><a class="btn sm ghost" href="#/repor">Repor aula</a></div></section>';
       return r;
     }
@@ -1031,6 +1062,9 @@ export function criarAgenda(ctx) {
   return {
     inicio,
     api,
+    modal,
+    acao,
+    todosUsuarios,
     routes: [
       [/^#\/aulas(\/historico)?$/, viewAulas],
       [/^#\/repor$/, viewRepor],
