@@ -25,6 +25,7 @@ site/             site institucional
   assets/img/profissionais/  <- fotos das profissionais
   assets/img/espaco/         <- fotos do estúdio e dos aparelhos (página O Espaço)
   gerar.mjs       gera as páginas (roda sozinho no deploy)
+  lp/             landing page de fisioterapia pélvica (/fisioterapia-pelvica/)
 app/              app do aluno (fica em /app)
   config.js       <- configuração do Firebase
 worker/           Worker de notificações (lembretes + mural)
@@ -36,6 +37,7 @@ publicar/         gerada automaticamente; não edite
 Endereços:
 - `https://espaco-due.willrogergomes.workers.dev/`: site institucional
 - `https://espaco-due.willrogergomes.workers.dev/app/`: app do aluno
+- `https://espaco-due.willrogergomes.workers.dev/fisioterapia-pelvica/`: landing page de fisioterapia pélvica
 
 ---
 
@@ -125,6 +127,27 @@ Para ver o site no seu computador antes de publicar: `npx.cmd wrangler dev` e ab
    - Rode `npx.cmd wrangler deploy` na pasta principal e na pasta `worker`.
    - No Firebase, adicione `espacodue.com.br` e `www.espacodue.com.br` em **Domínios autorizados**.
 5. Quem já instalou o app pelo endereço `workers.dev` precisa instalar de novo pelo domínio novo e reativar as notificações.
+
+## Landing page de fisioterapia pélvica
+
+Página para anúncios (Meta Ads e Google Ads) em `/fisioterapia-pelvica/`. Textos e configuração no bloco `fisioPelvica` do `site/conteudo.json`; o código fica em `site/lp/` e o `gerar.mjs` monta a página junto com o resto do site.
+
+**Preencher antes de anunciar**
+- `whatsapp` (do site ou só desta página). Sem número, o botão leva para `/contato/` e o deploy avisa.
+- `profissional`: `nome`, `registro` (ex.: `CREFITO-8/123456-F`), `foto` (em `site/assets/img/profissionais/`), `bio` e `formacao`. Nome e CREFITO aparecem também no rodapé como responsável técnica, como pedem as regras do COFFITO para publicidade.
+- Revisar com a fisioterapeuta as áreas de atuação, os passos e o FAQ.
+
+**Quando tiver o domínio e o GTM**
+1. Troque `siteUrl` (seção Domínio próprio) e, se quiser que a página apareça no Google, `noindex` para `false` (ela também entra no `sitemap.xml`).
+2. Crie um contêiner no Google Tag Manager e coloque o ID em `gtmId` (ex.: `GTM-ABC1234`). O código do GTM e o aviso de cookies entram sozinhos. Sem `gtmId`, a página não carrega nenhum rastreador.
+3. No GTM, use estes eventos personalizados do dataLayer:
+   - `whatsapp_click`: o lead. Use como conversão no Google Ads e como evento `Contact` (ou `Lead`) no Pixel da Meta. Traz `cta_posicao` e as UTMs.
+   - `lp_view` (com UTMs, fbclid e gclid), `lp_scroll` (`percentual` 50 e 90) e `consentimento_aceito`.
+4. O GTM sobe com o Modo de Consentimento do Google em "negado". As tags do Google respeitam isso sozinhas. Para o **Pixel da Meta**, dispare a tag base no evento `consentimento_aceito` (ele é enviado de novo em cada visita de quem já aceitou), e o `Contact` em `whatsapp_click`.
+
+**Origem no WhatsApp:** com `origemNaMensagem: true`, a mensagem termina com algo como `(origem: facebook / cpc / nome-da-campanha)`. Use UTMs nos anúncios (`utm_source`, `utm_medium`, `utm_campaign`, `utm_content`) para saber qual anúncio trouxe cada contato.
+
+**Anúncios de saúde:** evite prometer cura ou resultado, antes e depois, e textos que afirmem que a pessoa tem uma condição ("você tem incontinência?"). Prefira linguagem informativa, como a da página.
 
 ## SEO e AdSense
 
