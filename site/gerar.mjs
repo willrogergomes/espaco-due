@@ -3,6 +3,7 @@
 import { readFileSync, writeFileSync, mkdirSync, rmSync, cpSync, existsSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gerarFisioPelvica } from './lp/fisio-pelvica.mjs';
 
 const RAIZ = join(dirname(fileURLToPath(import.meta.url)), '..');
 const SAIDA = join(RAIZ, 'publicar');
@@ -464,7 +465,9 @@ paginas['/privacidade/'] = pagina({
   </ul>
   <h2>Cookies e anúncios</h2>
   <p>Este site pode exibir anúncios do Google AdSense. O Google e seus parceiros usam cookies para mostrar anúncios com base nas suas visitas a este e a outros sites. Você pode desativar a publicidade personalizada nas <a href="https://adssettings.google.com" target="_blank" rel="noopener">Configurações de anúncios do Google</a>. Saiba mais em <a href="https://policies.google.com/technologies/ads?hl=pt-BR" target="_blank" rel="noopener">Como o Google usa cookies em publicidade</a>.</p>
-  <h2>Com quem compartilhamos</h2>
+${C.fisioPelvica?.ativo !== false && C.fisioPelvica?.gtmId ? `<h2>Anúncios e medição</h2>
+  <p>Algumas páginas, como a de fisioterapia pélvica, usam o Google Tag Manager para medir visitas e o resultado de anúncios no Google e na Meta (Facebook e Instagram). Esses cookies só são ativados se você aceitar no aviso que aparece na página. Também guardamos, só durante a visita, de qual anúncio ou campanha você veio, e essa origem pode ir no texto da mensagem quando você nos chama no WhatsApp. Nenhuma informação de saúde é enviada a essas plataformas.</p>
+  ` : ''}<h2>Com quem compartilhamos</h2>
   <p>Usamos serviços de terceiros para funcionar: Google Firebase (login, banco de dados e notificações do app), Cloudflare (hospedagem), Instagram (as fotos da seção do Instagram na página inicial são carregadas direto dos servidores da Meta) e, quando ativo, Google AdSense. Não vendemos seus dados.</p>
   <h2>Seus direitos</h2>
   <p>Você pode pedir acesso, correção ou exclusão dos seus dados a qualquer momento pelo contato ${C.email ? `<a href="mailto:${esc(C.email)}">${esc(C.email)}</a>` : campo('', 'e-mail para pedidos de privacidade')}.</p>
@@ -478,6 +481,11 @@ paginas['/404.html'] = pagina({
   corpo: `<section class="cab"><div class="sec-in"><h1>Página não encontrada</h1><p>O endereço pode ter mudado.</p><div class="acoes"><a class="btn" href="/">Ir para o início</a><a class="btn claro" href="/app/">Área do aluno</a></div></div></section>`,
 });
 
+// Landing page de fisioterapia pélvica (anúncios). Textos no bloco "fisioPelvica" do conteudo.json.
+const lpPelvica = gerarFisioPelvica({ C, URL_SITE, ANO, esc, txt, campo, limpo, zapIcone: ico.zap, enderecoLinha });
+if (lpPelvica) paginas[lpPelvica.caminho] = lpPelvica.html;
+const foraDoSitemap = new Set(lpPelvica?.noindex ? [lpPelvica.caminho] : []);
+
 // ---------------------------------------------------------------- escrever
 rmSync(SAIDA, { recursive: true, force: true });
 mkdirSync(SAIDA, { recursive: true });
@@ -490,7 +498,7 @@ cpSync(join(RAIZ, 'site', 'assets'), join(SAIDA, 'assets'), { recursive: true })
 cpSync(join(RAIZ, 'app'), join(SAIDA, 'app'), { recursive: true });
 writeFileSync(join(SAIDA, 'favicon.ico'), readFileSync(join(RAIZ, 'site', 'assets', 'img', 'favicon.png')));
 
-const urls = Object.keys(paginas).filter((u) => !u.endsWith('.html'));
+const urls = Object.keys(paginas).filter((u) => !u.endsWith('.html') && !foraDoSitemap.has(u));
 writeFileSync(join(SAIDA, 'sitemap.xml'), `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
 ${urls.map((u) => `  <url><loc>${URL_SITE}${u}</loc><priority>${u === '/' ? '1.0' : u.split('/').length > 3 ? '0.6' : '0.8'}</priority></url>`).join('\n')}
@@ -521,6 +529,7 @@ writeFileSync(join(SAIDA, '_headers'), `/*
 
 const pendentes = new Set(Object.values(paginas).join('').match(/\[(PREENCHER|CONFIRMAR)[^\]]*\]/g) || []);
 console.log(`Site gerado em publicar/ (${Object.keys(paginas).length} páginas). Itens ainda marcados para preencher/confirmar: ${pendentes.size}.`);
+if (lpPelvica && !lpPelvica.temZap) console.log(`ATENÇÃO: ${lpPelvica.caminho} está sem número de WhatsApp (preencha "whatsapp" no conteudo.json); o botão leva para /contato/.`);
 if (!existsSync(join(RAIZ, 'app', 'config.js')) || readFileSync(join(RAIZ, 'app', 'config.js'), 'utf8').includes('"COLE_AQUI"')) {
   console.log('ATENÇÃO: app/config.js ainda está sem a configuração do Firebase.');
   // No deploy automático (Cloudflare Workers Builds), para aqui: assim um config.js vazio nunca vai pro ar.

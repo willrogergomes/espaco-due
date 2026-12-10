@@ -142,6 +142,71 @@
     ]
   },
 
+  "fisioPelvica": {
+    "_leia": "Landing page de Fisioterapia Pélvica para anúncios (Meta/Google). Sai em siteUrl + caminho. Veja LEIA-ME, seção 'Landing page de fisioterapia pélvica'. Campos vazios aparecem como [PREENCHER] em laranja. Para tirar a página do ar, troque ativo para false.",
+    "ativo": true,
+    "caminho": "/fisioterapia-pelvica/",
+    "_noindex": "true = o Google não indexa a página (bom enquanto ela é só para anúncios ou ainda está no endereço workers.dev). Anúncios funcionam normalmente com noindex.",
+    "noindex": true,
+    "_gtmId": "ID do contêiner do Google Tag Manager, ex.: GTM-ABC1234. Vazio = sem GTM e sem aviso de cookies. O Pixel da Meta e o Google Ads são configurados dentro do GTM.",
+    "gtmId": "",
+    "_whatsapp": "Número só desta página (com DDD, ex.: 41999998888). Vazio = usa o whatsapp do site.",
+    "whatsapp": "",
+    "whatsappMensagem": "Olá! Vim pela página de fisioterapia pélvica e gostaria de informações sobre a avaliação.",
+    "_origemNaMensagem": "true = acrescenta ao fim da mensagem do WhatsApp de onde a pessoa veio (ex.: 'origem: facebook / cpc / campanha'), para você saber qual anúncio trouxe o contato.",
+    "origemNaMensagem": true,
+    "regiao": "Curitiba e Araucária – PR",
+    "titulo": "Fisioterapia pélvica com *acolhimento*, privacidade e cuidado individual",
+    "subtitulo": "Avaliação e tratamento do assoalho pélvico em todas as fases da vida da mulher: gestação, pós-parto, climatério e o dia a dia.",
+    "selosHero": ["Atendimento individual", "Sala reservada", "Com hora marcada"],
+    "oQueE": {
+      "titulo": "O que é fisioterapia pélvica",
+      "paragrafos": [
+        "O assoalho pélvico é um conjunto de músculos na base da pelve. Ele sustenta a bexiga, o útero e o intestino e participa do controle da urina e das fezes, da função sexual e da estabilidade do tronco.",
+        "A fisioterapia pélvica é a área da fisioterapia que avalia e trata essa musculatura, com exercícios, técnicas manuais, educação sobre o corpo e orientações para a rotina. É um cuidado conservador, feito no ritmo de cada pessoa."
+      ],
+      "destaqueTitulo": "O que a fisioterapia pélvica trabalha",
+      "destaque": ["Força, coordenação e relaxamento dos músculos pélvicos", "Respiração e controle da pressão abdominal", "Postura e consciência corporal", "Orientações de hábitos para o dia a dia"]
+    },
+    "areas": [
+      { "icone": "gestacao", "titulo": "Gestação", "texto": "Consciência do assoalho pélvico, alívio de desconfortos lombares e pélvicos e preparo do corpo para o parto, junto com o seu pré-natal." },
+      { "icone": "posparto", "titulo": "Pós-parto", "texto": "Avaliação do assoalho pélvico e da parede abdominal (diástase) depois do parto normal ou da cesárea, e retorno gradual aos exercícios." },
+      { "icone": "gota", "titulo": "Perda de urina", "texto": "Escapes ao tossir, espirrar, rir ou fazer exercício, ou vontade urgente de ir ao banheiro. São queixas comuns, e a fisioterapia é uma das opções de cuidado." },
+      { "icone": "coracao", "titulo": "Dor na relação e dor pélvica", "texto": "Abordagem gradual e respeitosa, que trabalha o relaxamento e a percepção da musculatura, sempre dentro dos seus limites." },
+      { "icone": "flor", "titulo": "Climatério e menopausa", "texto": "As mudanças hormonais também afetam a musculatura pélvica. Exercícios e orientações ajudam a manter o conforto e a função." },
+      { "icone": "ciclo", "titulo": "Funcionamento intestinal", "texto": "Orientações de postura, respiração e hábitos que favorecem a evacuação, em conjunto com o acompanhamento médico." }
+    ],
+    "passos": [
+      { "titulo": "Primeiro contato", "texto": "Você chama no WhatsApp, tira dúvidas e escolhe o horário. Não é preciso contar detalhes por mensagem." },
+      { "titulo": "Avaliação", "texto": "Uma conversa sobre seu histórico e suas queixas e uma avaliação física explicada antes, feita só com o seu consentimento." },
+      { "titulo": "Plano individual", "texto": "Você recebe um plano com exercícios, técnicas e orientações para casa, com reavaliações ao longo do acompanhamento." }
+    ],
+    "pilares": [
+      { "icone": "porta", "titulo": "Sala reservada", "texto": "Atendimento individual, sem outras pessoas na sala." },
+      { "icone": "conversa", "titulo": "Tudo explicado antes", "texto": "Cada etapa é combinada com você, e você pode pedir para parar a qualquer momento." },
+      { "icone": "cadeado", "titulo": "Sigilo profissional", "texto": "Suas informações ficam no prontuário, protegidas pelo código de ética da fisioterapia." },
+      { "icone": "pilates", "titulo": "Junto com o Pilates", "texto": "Quando fizer sentido, o cuidado continua nas aulas de Pilates do Espaço Due." }
+    ],
+    "profissional": {
+      "nome": "",
+      "registro": "",
+      "_foto": "Arquivo em site/assets/img/profissionais/ (ex.: fisio.jpg). Vertical (4:5), uns 800 px de largura, menos de 200 KB.",
+      "foto": "",
+      "bio": [
+        "[PREENCHER: apresentação da fisioterapeuta em 2 ou 3 frases: formação, há quanto tempo atua e por que escolheu a fisioterapia pélvica.]"
+      ],
+      "formacao": ["[PREENCHER: graduação em Fisioterapia, instituição]", "[PREENCHER: especialização ou cursos em fisioterapia pélvica]"]
+    },
+    "faq": [
+      { "p": "Preciso de pedido médico para agendar?", "r": "Não. O fisioterapeuta é profissional de primeiro contato e pode fazer a avaliação diretamente. Se você já tiver exames ou encaminhamento, traga na primeira consulta." },
+      { "p": "Como é a primeira consulta?", "r": "Começa com uma conversa sobre seu histórico e o que você sente. A avaliação física pode incluir o exame da musculatura pélvica, que é sempre explicado antes e só é feito com a sua autorização. Se preferir, a primeira consulta pode ser só de conversa e orientações." },
+      { "p": "Posso fazer durante a gestação?", "r": "Sim. A fisioterapia pélvica pode acompanhar a gestação em qualquer fase, em conjunto com o seu pré-natal." },
+      { "p": "Quanto tempo depois do parto posso começar?", "r": "Depende do tipo de parto e da sua recuperação. Em geral, a avaliação é feita depois da liberação da equipe que acompanhou o parto. Na dúvida, chame no WhatsApp que a gente orienta." },
+      { "p": "Quantas sessões são necessárias?", "r": "Varia de pessoa para pessoa. Depois da avaliação, a fisioterapeuta explica o plano proposto, a frequência sugerida e como o acompanhamento será revisto." },
+      { "p": "Vocês atendem planos de saúde?", "r": "Os atendimentos são particulares, para garantir sessões individuais e sem pressa. Emitimos nota fiscal para você pedir reembolso ao seu convênio, conforme as regras do seu plano." }
+    ]
+  },
+
   "profissionais": [
     {
       "slug": "profissional-1",
